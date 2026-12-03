@@ -93,6 +93,7 @@ npm start
 | **Pruebas de Aceptación** | [docs/evidencias_pruebas_aceptacion.md](file:///c:/Users/Lucas/Desktop/Actividad_Sismica/docs/evidencias_pruebas_aceptacion.md) | Matriz 11/11 pruebas superadas (duplicados, regresión, cuarentena, túnel). |
 | **Guía de Despliegue** | [docs/despliegue_ngrok_netlify.md](file:///c:/Users/Lucas/Desktop/Actividad_Sismica/docs/despliegue_ngrok_netlify.md) | Instrucciones paso a paso para ngrok y Netlify en la defensa. |
 | **Guión Defensa Oral** | [docs/guion_defensa_oral.md](file:///c:/Users/Lucas/Desktop/Actividad_Sismica/docs/guion_defensa_oral.md) | Resumen del flujo completo y explicación de una decisión técnica propia. |
+| **Supabase + Colab** | [docs/supabase_colab.md](docs/supabase_colab.md) · [notebooks/cuadro_mando_colab.ipynb](notebooks/cuadro_mando_colab.ipynb) | |
 
 ---
 
