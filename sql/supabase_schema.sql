@@ -77,6 +77,16 @@ CREATE TABLE IF NOT EXISTS transformaciones_log (
     sin_pais           INT NOT NULL DEFAULT 0
 );
 
+-- JSON original (GeoJSON) del flujo live: permite extraer coordenadas con operadores JSONB
+CREATE TABLE IF NOT EXISTS eventos_raw (
+    id          TEXT        NOT NULL,
+    updated_ms  BIGINT      NOT NULL,
+    recibido_en TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    fuente      TEXT        NOT NULL DEFAULT 'usgs_live',
+    payload     JSONB       NOT NULL,
+    PRIMARY KEY (id, updated_ms)
+);
+
 CREATE TABLE IF NOT EXISTS sync_meta (
     clave          TEXT PRIMARY KEY,
     valor          TEXT NOT NULL,

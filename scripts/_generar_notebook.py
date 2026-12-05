@@ -168,6 +168,40 @@ print(f"Eventos extraídos: {len(eventos_raw):,} (100 % de eventos_actuales) · 
 print(eventos_raw.groupby("mode").size().rename("eventos").to_frame())
 """),
     md(r"""
+### Coordenadas extraídas del JSONB (verificación cruzada)
+
+`eventos_raw` conserva el **GeoJSON original** del flujo live (retención de 7 días). Las coordenadas se extraen **directamente en SQL**
+con los operadores `->` / `->>` de JSONB y se contrastan con las columnas ya normalizadas (dimensión de **Exactitud**).
+El `LEFT JOIN` parte de `eventos_actuales`, así que se conserva el 100 % de los eventos aunque no tengan JSON (el histórico 2025
+se cargó desde ficheros GeoJSON locales y no guarda el payload).
+"""),
+    code(r"""
+SQL_COORD_JSON = '''
+SELECT e.id, e.lon, e.lat, e.depth_km,
+       (r.payload -> 'geometry' -> 'coordinates' ->> 0)::float AS lon_json,
+       (r.payload -> 'geometry' -> 'coordinates' ->> 1)::float AS lat_json,
+       (r.payload -> 'geometry' -> 'coordinates' ->> 2)::float AS prof_json
+FROM eventos_actuales e
+LEFT JOIN eventos_raw r ON r.id = e.id AND r.updated_ms = e.updated_ms
+'''
+engine = create_engine(DB_URL, pool_pre_ping=True)
+try:
+    with engine.connect() as conn:
+        coord = pd.read_sql_query(text(SQL_COORD_JSON), conn)
+except Exception as exc:
+    raise RuntimeError(f"No se pudo leer eventos_raw: {exc}") from exc
+finally:
+    engine.dispose()
+
+assert len(coord) == total_bd, "El LEFT JOIN con eventos_raw no debe alterar el nº de eventos"
+con_json = coord.dropna(subset=["lon_json", "lat_json"])
+dif = pd.DataFrame({"lon": (con_json["lon"] - con_json["lon_json"]).abs(), "lat": (con_json["lat"] - con_json["lat_json"]).abs(),
+                    "profundidad": (con_json["depth_km"] - con_json["prof_json"]).abs()}).max()
+print(f"Eventos con JSON original: {len(con_json):,} de {len(coord):,} ({len(con_json) / len(coord):.1%}; el resto es histórico 2025 sin payload)")
+print("Diferencia máxima columna vs JSONB (grados / km):")
+print(dif.round(6).to_string())
+"""),
+    md(r"""
 ## 3. Análisis de calidad **previo** a la limpieza
 
 Se evalúan las dimensiones de calidad sobre los datos tal y como llegan de la base, **antes de tocar nada**:
@@ -891,47 +925,43 @@ display(widgets.VBox([
 pintar()
 """),
     md(r"""
-### Instantánea para entregar (HTML autocontenido)
+### Instantánea para entregar (la misma web, con los datos incrustados)
 
-Los gráficos que dibujan los controles interactivos **no se guardan dentro del `.ipynb`**. Esta celda exporta el cuadro de mando
-con los filtros por defecto (periodo completo, M ≥ 4.0) a un HTML que se abre en cualquier navegador, sin ejecutar nada, y que
-conserva los tooltips y el zoom del mapa.
+Para no mantener **dos implementaciones** del cuadro de mando, esta celda toma la plantilla `dashboard/index.html` (la que
+se publica en Netlify) y le incrusta los datos de este cuaderno. El HTML resultante se abre en cualquier navegador sin servidor
+y es **idéntico** a la web: mismos filtros, KPIs, pestañas y tooltips. (Los widgets de arriba son la versión interactiva dentro de Jupyter.)
 """),
     code(r"""
-from html import escape
+import json
+from datetime import datetime, timezone
 from pathlib import Path
-import plotly.io as pio
 
-p0 = preparar_panel(*rango_fechas(), 4.0, 10.0, "Todas")
-items = "".join(
-    f"<li style='margin:4px 0'><span style='display:inline-block;min-width:34px;font-weight:700;color:#1a202c'>M {r['mag_txt']}</span> "
-    f"{escape(r['place'])} <span style='color:#718096'>· {r['fecha_txt'][:10]} · {r['prof_txt']} km · "
-    f"{'en el mar' if r['pais'] == SIN_PAIS else escape(r['pais'])}</span></li>"
-    for _, r in p0["top"].iterrows()
-)
+plantilla = next((c / "dashboard" / "index.html" for c in (Path.cwd(), Path.cwd().parent) if (c / "dashboard" / "index.html").exists()), None)
+if plantilla is None:
+    raise FileNotFoundError("No se encuentra dashboard/index.html: ejecuta el cuaderno dentro del repositorio")
 
-
-def grafico(fig, primero: bool = False) -> str:
-    return pio.to_html(fig, full_html=False, include_plotlyjs="cdn" if primero else False, config=CONFIG_PLOTLY)
-
-
-izquierda = grafico(figura_mapa(p0["d"]), primero=True) + grafico(figura_linea(p0["d"], "Día"))
-derecha = (grafico(figura_pais(p0["d_rank"], "Todas"))
-           + grafico(figura_pais(p0["d_rank"], "Todas", None, "Zonas"))
-           + f"<h4 style='font:700 14px Arial;margin:10px 0 4px'>Mayores terremotos</h4><ol style='font:13px Arial;padding-left:18px;margin:0'>{items}</ol>"
-           + grafico(figura_profundidad(p0["d"])))
-pagina = ("<html><head><meta charset='utf-8'><title>Observatorio sísmico</title></head>"
-          "<body style='max-width:1500px;margin:auto;padding:16px;font-family:Arial'>"
-          "<h1 style='font:700 22px Arial;margin:0'>Observatorio sísmico — Cuadro de mando</h1>"
-          f"<p style='font:13px Arial;color:#718096'>{p0['resumen']}</p>{p0['kpis_html']}"
-          f"<div style='display:grid;grid-template-columns:minmax(0,6fr) minmax(0,4fr);gap:18px;align-items:start'>"
-          f"<div style='min-width:0'>{izquierda}</div><div style='min-width:0'>{derecha}</div></div>"
-          # al cargar, Plotly recalcula el ancho de cada gráfico con el de su columna
-          "<script>window.addEventListener('load',()=>setTimeout(()=>window.dispatchEvent(new Event('resize')),400));</script>"
-          "</body></html>")
+e = ev.sort_values("time_ms")
+paises_idx = sorted(e["pais"].unique(), key=lambda p: (p != SIN_PAIS, p))
+fuentes_idx = ["Histórico 2025", "Live (reciente)"]
+nulo = lambda serie, nd: [None if pd.isna(v) else round(float(v), nd) for v in serie]   # NaN -> null (ND, nunca 0)
+datos = {
+    "generado": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+    "fuentes": fuentes_idx, "paises": paises_idx,
+    "t": e["time_ms"].astype("int64").tolist(),
+    "mag": nulo(e["mag"], 2), "prof": nulo(e["depth_km"], 1),
+    "lat": e["lat"].astype(float).round(3).tolist(), "lon": e["lon"].astype(float).round(3).tolist(),
+    "pais": e["pais"].map({p: i for i, p in enumerate(paises_idx)}).tolist(),
+    "fuente": e["fuente"].map({f: i for i, f in enumerate(fuentes_idx)}).fillna(-1).astype(int).tolist(),
+    "lugar": e["place"].tolist(),
+}
+MARCA = "<script>" + chr(10) + chr(34) + "use strict" + chr(34)    # inicio del script principal de la plantilla
+incrustado = "<script>window.DATOS=" + json.dumps(datos, ensure_ascii=False, separators=(",", ":")).replace("</", "<" + chr(92) + "/") + ";</script>" + chr(10)
+html = plantilla.read_text(encoding="utf-8")
+assert MARCA in html, "La plantilla cambió: no se encuentra el script principal"
+html = html.replace(MARCA, incrustado + MARCA, 1)
 destino = Path("cuadro_mando_instantanea.html")
-destino.write_text(pagina, encoding="utf-8")
-print(f"Instantánea guardada en {destino.resolve()} ({destino.stat().st_size / 1024:.0f} KB)")
+destino.write_text(html, encoding="utf-8")
+print(f"Instantánea guardada en {destino.resolve()} ({destino.stat().st_size / 1024:.0f} KB) · {len(e):,} eventos incrustados")
 """),
     md(r"""
 ## 7. Evidencias numéricas de las conclusiones

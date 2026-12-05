@@ -140,9 +140,12 @@ function claseProf(p) { return p === null ? 3 : p < 70 ? 0 : p < 300 ? 1 : 2; }
 
 async function iniciar() {
   try {
-    const resp = await fetch("datos.json", {cache: "no-cache"});
-    if (!resp.ok) throw new Error("HTTP " + resp.status);
-    D = await resp.json();
+    if (window.DATOS) D = window.DATOS;      // instantánea generada desde el notebook: datos incrustados
+    else {
+      const resp = await fetch("datos.json", {cache: "no-cache"});
+      if (!resp.ok) throw new Error("HTTP " + resp.status);
+      D = await resp.json();
+    }
   } catch (e) {
     $("resumen").textContent = "No se pudieron cargar los datos (" + e.message + ").";
     return;

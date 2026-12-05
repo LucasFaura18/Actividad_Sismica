@@ -18,11 +18,24 @@ import pandas as pd
 from psycopg2.extras import Json
 from sqlalchemy import create_engine, text
 
+# JSON original del flujo live (eventos_raw): se crea en Supabase si no existe todavía
+DDL_EVENTOS_RAW = """
+CREATE TABLE IF NOT EXISTS eventos_raw (
+    id          TEXT        NOT NULL,
+    updated_ms  BIGINT      NOT NULL,
+    recibido_en TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    fuente      TEXT        NOT NULL DEFAULT 'usgs_live',
+    payload     JSONB       NOT NULL,
+    PRIMARY KEY (id, updated_ms)
+)
+"""
+
 TABLAS = (
     "dim_pais",
     "eventos_actuales",
     "eventos_versiones",
     "eventos_cuarentena",
+    "eventos_raw",
     "transformaciones_log",
 )
 
@@ -92,6 +105,7 @@ def sincronizar() -> None:
     print("Comprobando Supabase…")
     with destino.begin() as conn:
         conn.execute(text("SELECT 1"))
+        conn.execute(text(DDL_EVENTOS_RAW))
         conn.execute(
             text(
                 """
