@@ -11,16 +11,18 @@
   *{box-sizing:border-box}
   html,body{height:100%;margin:0;overflow:hidden}
   body{font:13px/1.35 system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;color:var(--txt);background:#fff}
-  .app{height:100vh;min-height:600px;display:grid;grid-template-rows:auto auto minmax(0,1fr);gap:8px;padding:8px 16px 10px}
+  .app{height:100vh;min-height:600px;display:grid;grid-template-rows:auto auto auto minmax(0,1fr);gap:6px;padding:8px 16px 10px}
 
   /* barra superior: marca + filtros */
-  .top{display:flex;flex-wrap:wrap;align-items:flex-end;gap:8px 16px;border-bottom:1px solid var(--linea);padding-bottom:8px}
-  .marca{min-width:190px;margin-right:6px}
+  .top{display:flex;flex-wrap:wrap;align-items:flex-end;gap:6px 12px;border-bottom:1px solid var(--linea);padding-bottom:8px}
+  .marca{min-width:150px;margin-right:2px}
   .marca b{display:block;font-size:17px;letter-spacing:-.01em}
   .marca span{color:var(--sub);font-size:11.5px}
   .top label{display:flex;flex-direction:column;font-size:10px;font-weight:600;color:var(--sub);text-transform:uppercase;letter-spacing:.05em;gap:2px}
   .top select,.top input[type=date],.top input[type=number]{font:12.5px inherit;padding:4px 6px;border:1px solid var(--linea);border-radius:5px;background:#fff;color:var(--txt)}
-  .top input[type=number]{width:62px}
+  .top input[type=number]{width:52px}
+  .top select{max-width:150px}
+  .top input[type=date]{width:128px}
   .top .chk{flex-direction:row;align-items:center;gap:5px;text-transform:none;font-size:12px;letter-spacing:0;font-weight:500;color:var(--txt);padding-bottom:5px}
   button{font:600 12px inherit;padding:5px 12px;border-radius:5px;border:1px solid var(--linea);background:#fff;cursor:pointer;color:var(--neu)}
   button:hover{background:#f7fafc}
@@ -30,10 +32,25 @@
   .kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}
   .kpi{border-top:3px solid var(--gris);padding:4px 2px 0;min-width:0}
   .kpi h3{margin:0;font-size:10.5px;text-transform:uppercase;letter-spacing:.05em;color:var(--sub)}
-  .kpi .v{font-size:27px;font-weight:700;line-height:1.15}
+  .kpi .v{font-size:24px;font-weight:700;line-height:1.15}
   .kpi .c{font-size:11.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .kpi .c small{display:block;color:var(--sub);overflow:hidden;text-overflow:ellipsis}
 
+  .frase{margin:0;font-size:12.5px;color:var(--neu);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .frase b{color:var(--txt)}
+  .grp{display:flex;flex-direction:column;gap:2px}
+  .grp .lb{font-size:10px;font-weight:600;color:var(--sub);text-transform:uppercase;letter-spacing:.05em}
+  .grp .tabs{margin:0}
+  .tabs small,.chk small{color:inherit;opacity:.7;font-size:10px;margin-left:3px}
+  #clases{display:flex;gap:8px;padding-top:3px}
+  @media(max-width:1500px){.marca span{display:none}.top button{padding:4px 8px}#pie{display:none}}
+  #clases .chk{display:flex;flex-direction:row;align-items:center;gap:4px;text-transform:none;font-size:12px;letter-spacing:0;font-weight:500;color:var(--txt)}
+  .ch-sup{accent-color:var(--sup)}.ch-int{accent-color:var(--int)}.ch-pro{accent-color:var(--pro)}
+  dialog#info{max-width:620px;border:1px solid var(--linea);border-radius:8px;padding:18px 22px;font-size:13px;line-height:1.5}
+  dialog#info::backdrop{background:rgba(26,32,44,.35)}
+  dialog#info h3{margin:0 0 6px;font-size:15px}
+  dialog#info h4{margin:12px 0 2px;font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:var(--sub)}
+  dialog#info ul{margin:0;padding-left:18px}
   /* rejilla de gráficos: todo cabe en la ventana */
   .contenido{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:14px;min-height:0}
   .col{display:grid;gap:8px;min-height:0}
@@ -80,25 +97,53 @@
     <label>Hasta<input type="date" id="f-hasta"></label>
     <label>Mag. mín.<input type="number" id="f-mmin" min="-1" max="10" step="0.1" value="4"></label>
     <label>Mag. máx.<input type="number" id="f-mmax" min="-1" max="10" step="0.1" value="10"></label>
+    <div class="grp"><span class="lb">Magnitud</span><span class="tabs" id="presets"></span></div>
+    <div class="grp"><span class="lb">Profundidad</span><div id="clases"></div></div>
     <label>País / zona<select id="f-zona"></select></label>
     <button id="f-celda" type="button" hidden title="Quitar el filtro de zona">Zona ✕</button>
     <button id="f-reset" type="button">Restablecer</button>
+    <button id="f-info" type="button" title="Acerca de: fuentes, método y límites de los datos" aria-label="Acerca de">ⓘ</button>
     <span id="pie"></span>
   </div>
 
   <div class="kpis" id="kpis"></div>
+  <p class="frase" id="frase"></p>
 
   <div class="contenido" id="panel">
     <div class="col izq">
-      <section class="panel"><h2>¿Dónde ocurren?<small>color = profundidad del foco · tamaño = magnitud</small></h2><div class="graf"><div id="mapa"></div></div></section>
-      <section class="panel"><h2>¿Cuándo?<span class="tabs" id="gran"><button data-g="dia" class="on">Día</button><button data-g="sem">Semana</button><button data-g="mes">Mes</button></span><small id="linea-sub"></small></h2><div class="graf"><div id="linea"></div></div></section>
+      <section class="panel"><h2><span id="t-mapa">¿Dónde ocurren?</span><small>color = profundidad del foco · tamaño = magnitud</small></h2><div class="graf"><div id="mapa"></div></div></section>
+      <section class="panel"><h2><span id="t-linea">¿Cuándo?</span><span class="tabs" id="gran"><button data-g="dia" class="on">Día</button><button data-g="sem">Semana</button><button data-g="mes">Mes</button></span><small id="linea-sub"></small></h2><div class="graf"><div id="linea"></div></div></section>
     </div>
     <div class="col der">
       <section class="panel"><h2><span class="tabs" id="tabs-rank"><button data-t="pais" class="on">Países</button><button data-t="zona">Zonas</button></span><small id="pais-sub"></small></h2><div class="graf"><div id="pais"></div></div></section>
       <section class="panel"><h2>Mayores terremotos<small>los 10 de mayor magnitud · clic para verlo en el mapa</small></h2><div class="graf"><div id="lista" class="lista"></div></div></section>
-      <section class="panel"><h2>Distribución de profundidad<small>eventos por tramo de 25 km</small></h2><div class="graf"><div id="hprof"></div></div></section>
+      <section class="panel"><h2><span class="tabs" id="tabs-h"><button data-h="prof" class="on">Profundidad</button><button data-h="mag">Magnitud</button></span><span id="t-h"></span></h2><div class="graf"><div id="hprof"></div></div></section>
     </div>
   </div>
+  <dialog id="info">
+    <h3>Acerca de estos datos</h3>
+    <h4>Fuentes</h4>
+    <ul>
+      <li><b>Histórico 2025:</b> USGS, terremotos del año 2025 con magnitud ≥ 4.0 en todo el mundo (descargados por meses y deduplicados por id).</li>
+      <li><b>Live:</b> feed <i>all_day</i> de USGS, consultado cada 60 s, con todas las magnitudes; solo se admiten eventos de tipo «earthquake».</li>
+      <li><b>Países:</b> catálogo <i>paises.geojson</i> (código ADM0_A3) cruzado con cada epicentro mediante punto en polígono.</li>
+    </ul>
+    <h4>Método</h4>
+    <ul>
+      <li>Si el epicentro no cae en ningún país (mar) se etiqueta <b>«Sin país asignado»</b>: nunca se asigna el país más cercano ni se descarta.</li>
+      <li>Los eventos sin magnitud se muestran como ND; nunca se rellenan con 0.</li>
+      <li>Los KPIs se comparan con el ritmo medio de 2025 (eventos/365) para los mismos filtros y los días con datos; la comparación usa solo M ≥ 4.0 por ser el corte del histórico.</li>
+      <li>La profundidad se resume con la <b>mediana</b>: la distribución es muy asimétrica y la media la distorsiona.</li>
+    </ul>
+    <h4>Límites</h4>
+    <ul>
+      <li>Entre el fin del histórico y el inicio del live no hay medición: la línea temporal deja un hueco, no ceros.</li>
+      <li>Por defecto se muestra M ≥ 4.0 para no mezclar el histórico con los sismos pequeños del live; baja el filtro para verlos.</li>
+      <li>USGS usa escalas de magnitud distintas (mww, mb, ml…), no estrictamente comparables entre sí.</li>
+      <li>Las zonas son celdas de 8°×8°: agrupan geografía de forma aproximada, útil sobre todo para el mar.</li>
+    </ul>
+    <p style="text-align:right;margin:12px 0 0"><button id="info-cerrar" type="button">Cerrar</button></p>
+  </dialog>
   <div class="vacio" id="vacio" hidden>Sin eventos para esta combinación de filtros. Amplía el periodo o el rango de magnitud.</div>
 </div>
 
@@ -123,6 +168,8 @@ let BASE = [];     // filas del histórico 2025
 let SEL = null;    // terremoto seleccionado en la lista (se resalta en el mapa)
 let ULTIMO = [];   // eventos del último filtro (para repintar solo el mapa/lista al seleccionar)
 let TOP = [];      // los 10 mayores terremotos mostrados en la lista
+let CLS = new Set([0, 1, 2]);   // clases de profundidad activas (ND siempre se conserva)
+let HTAB = "prof";   // histograma: prof | mag
 let GRAN = "dia";  // granularidad de la línea temporal: dia | sem | mes
 let TAB = "pais";  // pestaña del ranking: pais | zona
 let CELDA = null;  // celda geográfica (8°×8°) seleccionada en el ranking de zonas
@@ -176,8 +223,18 @@ async function iniciar() {
   ["f-desde", "f-hasta", "f-mmin", "f-mmax", "f-zona"].forEach(id => $(id).addEventListener("change", pintar));
   $("f-reset").addEventListener("click", () => {
     $("f-mmin").value = 4; $("f-mmax").value = 10; $("f-zona").value = "Todas";
-    SEL = null; CELDA = null; GRAN = "dia"; TAB = "pais"; marcarTabs(); ajustarFechas(); pintar();
+    SEL = null; CELDA = null; GRAN = "dia"; TAB = "pais"; HTAB = "prof"; CLS = new Set([0, 1, 2]); marcarTabs(); ajustarFechas(); pintar();
   });
+  $("presets").addEventListener("click", e => {   // presets de magnitud: fijan el mínimo y quitan el máximo
+    const b = e.target.closest("button"); if (!b) return;
+    $("f-mmin").value = b.dataset.m; $("f-mmax").value = 10; pintar();
+  });
+  $("clases").addEventListener("change", () => {
+    CLS = new Set([...document.querySelectorAll("#clases input:checked")].map(i => Number(i.dataset.c))); pintar();
+  });
+  $("tabs-h").addEventListener("click", e => { const b = e.target.closest("button"); if (b) { HTAB = b.dataset.h; marcarTabs(); graficoHist(ULTIMO); } });
+  $("f-info").addEventListener("click", () => $("info").showModal());
+  $("info-cerrar").addEventListener("click", () => $("info").close());
   $("f-celda").addEventListener("click", () => { CELDA = null; pintar(); });
   $("gran").addEventListener("click", e => { const b = e.target.closest("button"); if (b) { GRAN = b.dataset.g; marcarTabs(); graficoLinea(ULTIMO); } });
   $("tabs-rank").addEventListener("click", e => { const b = e.target.closest("button"); if (b) { TAB = b.dataset.t; marcarTabs(); pintar(); } });
@@ -186,6 +243,7 @@ async function iniciar() {
 function marcarTabs() {
   document.querySelectorAll("#gran button").forEach(b => b.classList.toggle("on", b.dataset.g === GRAN));
   document.querySelectorAll("#tabs-rank button").forEach(b => b.classList.toggle("on", b.dataset.t === TAB));
+  document.querySelectorAll("#tabs-h button").forEach(b => b.classList.toggle("on", b.dataset.h === HTAB));
 }
 // Sin selector de fuente: se usan siempre ambas (histórico 2025 + live) y el periodo abarca todo el rango
 function ajustarFechas() { $("f-desde").value = R[0].dia; $("f-hasta").value = R[R.length - 1].dia; }
@@ -193,14 +251,15 @@ function ajustarFechas() { $("f-desde").value = R[0].dia; $("f-hasta").value = R
 function leerFiltros() {
   return {desde: $("f-desde").value, hasta: $("f-hasta").value,
           mmin: parseFloat($("f-mmin").value), mmax: parseFloat($("f-mmax").value),
-          nd: true, zona: $("f-zona").value, celda: CELDA};
+          nd: true, zona: $("f-zona").value, celda: CELDA, clases: CLS};
 }
 // Los eventos sin magnitud (ND) se conservan siempre: nunca se descartan ni se rellenan con 0
 const cumpleMag = (r, f) => r.mag === null ? f.nd : (r.mag >= f.mmin && r.mag <= f.mmax);
 const cumpleZona = (r, f) => f.zona === "Todas" || r.pais === f.zona;
 const cumpleCelda = (r, f) => f.celda === null || r.celda === f.celda;
+const cumpleClase = (r, f) => r.clase === 3 || f.clases.has(r.clase);   // ND (sin profundidad) nunca se descarta
 function filtrar(f) {
-  return R.filter(r => r.dia >= f.desde && r.dia <= f.hasta && cumpleMag(r, f) && cumpleZona(r, f) && cumpleCelda(r, f));
+  return R.filter(r => r.dia >= f.desde && r.dia <= f.hasta && cumpleMag(r, f) && cumpleZona(r, f) && cumpleCelda(r, f) && cumpleClase(r, f));
 }
 
 // ---------- utilidades de agregación ----------
@@ -240,7 +299,7 @@ function diasCubiertos(f) {
 }
 
 function kpis(d, f) {
-  const ref = BASE.filter(r => cumpleMag(r, f) && cumpleZona(r, f) && cumpleCelda(r, f));
+  const ref = BASE.filter(r => cumpleMag(r, f) && cumpleZona(r, f) && cumpleCelda(r, f) && cumpleClase(r, f));
   const dias = diasCubiertos(f);
   const tasa = ref.length / DIAS_2025;
   const d4 = d.filter(r => r.mag !== null && r.mag >= 4);
@@ -345,6 +404,7 @@ function graficoLinea(d) {
   const unidad = {dia: "día", sem: "semana", mes: "mes"}[GRAN];
   $("linea-sub").textContent = `Eventos por ${unidad} · ámbar = M ≥ 5 · ◆ = M ≥ 7`;
   const vals = y.filter(v => v !== null), mediaY = media(vals), pico = y.indexOf(Math.max(...vals));
+  $("t-linea").textContent = `¿Cuándo? Pico ${GRAN === "mes" ? "en " + x[pico].slice(0, 7) : GRAN === "sem" ? "la semana del " + x[pico] : "el " + x[pico]}`;
   const trazas = [
     {type: "scatter", mode: GRAN === "dia" ? "lines" : "lines+markers", x, y, customdata: cd, connectgaps: false,
      line: {color: COL.neu, width: 2}, marker: {size: 5},
@@ -451,15 +511,46 @@ $("lista").addEventListener("click", e => {   // clic en un terremoto: se resalt
   graficoMapa(ULTIMO);
 });
 
-function graficoProf(d) {
-  const h = histograma(d, "prof", 25);
+function graficoHist(d) {
+  const mag = HTAB === "mag", paso = mag ? 0.5 : 25;
+  const h = histograma(d, mag ? "mag" : "prof", paso);
+  if (mag) {
+    const m = mediana(d.filter(r => r.mag !== null).map(r => r.mag));
+    $("t-h").textContent = isNaN(m) ? "Sin magnitudes" : `Magnitud mediana M ${m.toFixed(1)}`;
+  } else {
+    const n = d.filter(r => r.prof !== null).length, sup = d.filter(r => r.clase === 0).length;
+    $("t-h").textContent = n ? `${num(sup / n * 100)} % superficiales (<70 km)` : "Sin profundidades";
+  }
   Plotly.react("hprof", [{
-    type: "bar", x: h.map(b => b.centro), y: h.map(b => b.n), width: 24,
-    marker: {color: h.map(b => b.centro < 70 ? COL.sup : b.centro < 300 ? COL.int : COL.pro)},
+    type: "bar", x: h.map(b => b.centro), y: h.map(b => b.n), width: paso * 0.96,
+    marker: {color: h.map(b => mag ? (b.ini >= UMBRAL ? COL.sup : COL.neu) : (b.centro < 70 ? COL.sup : b.centro < 300 ? COL.int : COL.pro))},
     customdata: h.map(b => b.cd),
-    hovertemplate: "Profundidad %{customdata[0]}–%{customdata[1]} km: <b>%{y:,} eventos</b><br>Mayor del tramo: M %{customdata[2]} · %{customdata[3]}<br>%{customdata[4]}<extra></extra>",
-  }], {...baseLayout(), bargap: 0.03, xaxis: {title: {text: "Profundidad (km)", standoff: 2}},
+    hovertemplate: (mag ? "Magnitud %{customdata[0]}–%{customdata[1]}" : "Profundidad %{customdata[0]}–%{customdata[1]} km") +
+      ": <b>%{y:,} eventos</b><br>Mayor del tramo: M %{customdata[2]} · %{customdata[3]}<br>%{customdata[4]}<extra></extra>",
+  }], {...baseLayout(), bargap: 0.03, xaxis: {title: {text: mag ? "Magnitud" : "Profundidad (km)", standoff: 2}},
        yaxis: {title: "Nº de eventos", rangemode: "tozero", gridcolor: "#edf2f7"}}, CFG);
+}
+
+// ---------- filtros con contadores, frase resumen y títulos con la conclusión ----------
+function pintarFiltros(f) {
+  const base = r => r.dia >= f.desde && r.dia <= f.hasta && cumpleZona(r, f) && cumpleCelda(r, f);
+  const sinMag = R.filter(r => base(r) && cumpleClase(r, f));
+  $("presets").innerHTML = [[-1, "Todas"], [4, "≥ 4"], [5, "≥ 5"], [6, "≥ 6"], [7, "≥ 7"]].map(([m, t]) => {
+    const n = sinMag.filter(r => cumpleMag(r, {...f, mmin: m, mmax: 10})).length;
+    return `<button data-m="${m}" class="${f.mmin === m && f.mmax === 10 ? "on" : ""}">${t}<small>${num(n)}</small></button>`;
+  }).join("");
+  const sinCl = R.filter(r => base(r) && cumpleMag(r, f));
+  $("clases").innerHTML = ["Superficial", "Intermedia", "Profunda"].map((t, c) =>
+    `<label class="chk"><input type="checkbox" class="ch-${["sup", "int", "pro"][c]}" data-c="${c}"${CLS.has(c) ? " checked" : ""}>${t}<small>${num(sinCl.filter(r => r.clase === c).length)}</small></label>`).join("");
+}
+function frase(d, f) {
+  const mar = d.filter(r => r.pais === SIN_PAIS).length, conP = d.filter(r => r.prof !== null);
+  const sup = conP.filter(r => r.clase === 0).length, m = mayor(d);
+  const rango = f.mmax >= 10 ? `M ≥ ${f.mmin}` : `M ${f.mmin}–${f.mmax}`;
+  $("frase").innerHTML = `Entre <b>${f.desde}</b> y <b>${f.hasta}</b> hay <b>${num(d.length)}</b> eventos (${rango}): el <b>${num(mar / d.length * 100)} %</b> ocurre en el mar`
+    + (conP.length ? ` y el <b>${num(sup / conP.length * 100)} %</b> son superficiales (<70 km)` : "")
+    + (m ? `. El mayor fue <b>M ${m.mag.toFixed(1)}</b> en ${esc(m.lugar)} (${m.dia}).` : ".");
+  $("t-mapa").textContent = `¿Dónde? El ${num(mar / d.length * 100)} % ocurre en el mar`;
 }
 
 function pintar() {
@@ -479,7 +570,7 @@ function pintar() {
     if (SEL && !d.includes(SEL)) SEL = null;                 // la selección desaparece si ya no cumple los filtros
     const dRank = TAB === "zona" ? (CELDA === null ? d : filtrar({...f, celda: null}))
                                  : (f.zona === "Todas" ? d : filtrar({...f, zona: "Todas"}));
-    pintarLista(d); graficoMapa(d); graficoLinea(d); graficoPais(dRank); graficoProf(d);
+    pintarFiltros(f); frase(d, f); pintarLista(d); graficoMapa(d); graficoLinea(d); graficoPais(dRank); graficoHist(d);
     requestAnimationFrame(() => document.querySelectorAll(".graf>.js-plotly-plot").forEach(el => Plotly.Plots.resize(el)));
   } catch (e) {
     console.error("Error al pintar los gráficos", e);

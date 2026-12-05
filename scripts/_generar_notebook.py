@@ -378,13 +378,14 @@ COL_SUP, COL_INT, COL_PRO = "#d7301f", "#f0a030", "#2b6cb0"
 COL_NEUTRO, COL_GRIS = "#4a5568", "#a0aec0"
 COLOR_PROF = {ORDEN_PROF[0]: COL_SUP, ORDEN_PROF[1]: COL_INT, ORDEN_PROF[2]: COL_PRO, "ND": COL_GRIS}
 UMBRAL_CRITICO_MAG = 7.0
+CLASES_PROF = ORDEN_PROF[:3]   # clases de profundidad con filtro (ND siempre se conserva)
 FONT = dict(family="Arial, sans-serif", size=12, color="#2d3748")
 
 BASE_2025 = ev[ev["fuente"] == "Histórico 2025"]
 DIAS_2025 = 365
 
 
-def filtrar(desde, hasta, mag_min: float, mag_max: float, incluir_nd: bool, zona: str, celda: str | None = None) -> pd.DataFrame:
+def filtrar(desde, hasta, mag_min: float, mag_max: float, incluir_nd: bool, zona: str, celda: str | None = None, clases: list[str] | None = None) -> pd.DataFrame:
     # Aplica los filtros del panel (periodo, magnitud, país/zona y celda geográfica). Usa SIEMPRE ambas fuentes.
     d = ev[(ev["event_time"].dt.date >= desde) & (ev["event_time"].dt.date <= hasta)]
     d = d[d["mag"].between(mag_min, mag_max) | (d["mag"].isna() & incluir_nd)]
@@ -392,10 +393,12 @@ def filtrar(desde, hasta, mag_min: float, mag_max: float, incluir_nd: bool, zona
         d = d[d["pais"] == zona]
     if celda is not None:
         d = d[d["celda"] == celda]
+    if clases is not None:   # clases de profundidad activas; los eventos sin profundidad (ND) nunca se descartan
+        d = d[d["rango_profundidad"].isin(clases) | (d["rango_profundidad"] == "ND")]
     return d
 
 
-def referencia_2025(mag_min: float, mag_max: float, incluir_nd: bool, zona: str, celda: str | None = None) -> pd.DataFrame:
+def referencia_2025(mag_min: float, mag_max: float, incluir_nd: bool, zona: str, celda: str | None = None, clases: list[str] | None = None) -> pd.DataFrame:
     # Eventos de 2025 con los MISMOS filtros de magnitud, zona y celda: base justa para comparar un periodo.
     b = BASE_2025
     b = b[b["mag"].between(mag_min, mag_max) | (b["mag"].isna() & incluir_nd)]
@@ -403,6 +406,8 @@ def referencia_2025(mag_min: float, mag_max: float, incluir_nd: bool, zona: str,
         b = b[b["pais"] == zona]
     if celda is not None:
         b = b[b["celda"] == celda]
+    if clases is not None:
+        b = b[b["rango_profundidad"].isin(clases) | (b["rango_profundidad"] == "ND")]
     return b
 
 
@@ -650,7 +655,7 @@ def figura_mapa(d: pd.DataFrame, sel: pd.Series | None = None) -> go.Figure:
     if sel is not None:
         centro, zoom = dict(lat=float(sel["lat"]), lon=float(sel["lon"])), max(zoom, 4.5)
     fig.update_layout(
-        title=dict(text="<b>¿Dónde ocurren?</b> Color = profundidad del foco · tamaño = magnitud", x=0.01, font=dict(size=14)),
+        title=dict(text=f"<b>¿Dónde? El {(d['pais'] == SIN_PAIS).mean() * 100:.0f} % ocurre en el mar</b> · color = profundidad · tamaño = magnitud", x=0.01, font=dict(size=14)),
         map=dict(style="carto-positron", center=centro, zoom=zoom),
         legend=dict(title="Profundidad", x=0.01, y=0.02, yanchor="bottom", bgcolor="rgba(255,255,255,0.8)"),
         margin=dict(l=0, r=0, t=36, b=0), height=500, font=FONT,
@@ -685,7 +690,7 @@ def figura_linea(d: pd.DataFrame, gran: str = "Día") -> go.Figure:
     fig.add_hline(y=media, line=dict(color=COL_GRIS, dash="dot"), annotation_text=f"media {media:,.0f}/{unidad}",
                   annotation_position="bottom right", annotation_font_color="#718096")
     fig.update_layout(
-        title=dict(text=f"<b>¿Cuándo?</b> Eventos por {unidad} · ámbar = M ≥ 5 · ◆ = M ≥ 7", x=0.01, font=dict(size=14)),
+        title=dict(text=f"<b>¿Cuándo? Pico {'en ' + pico.strftime('%Y-%m') if gran == 'Mes' else 'el ' + pico.strftime('%Y-%m-%d')}</b> · eventos por {unidad} · ámbar = M ≥ 5 · ◆ = M ≥ 7", x=0.01, font=dict(size=14)),
         yaxis=dict(title="Nº de eventos", rangemode="tozero", gridcolor="#edf2f7"), xaxis=dict(title=None),
         template="plotly_white", margin=dict(l=60, r=20, t=40, b=30), height=280, font=FONT, showlegend=False,
     )
@@ -725,19 +730,28 @@ def figura_pais(d_rank: pd.DataFrame, zona: str, celda: str | None = None, tab: 
     return fig
 
 
-def figura_profundidad(d: pd.DataFrame) -> go.Figure:
-    # Histograma de profundidad (color = clase de profundidad, igual que el mapa).
-    hp = df_histograma(d, "depth_km", 0, max(float(d["depth_km"].max()) if d["depth_km"].notna().any() else 100, 100) + 25, 25)
-    colores = [COL_SUP if c < 70 else (COL_INT if c < 300 else COL_PRO) for c in hp["centro"]]
+def figura_profundidad(d: pd.DataFrame, modo: str = "Profundidad") -> go.Figure:
+    # Histograma de profundidad (color = clase, igual que el mapa) o de magnitud (rojo = umbral crítico M7).
+    if modo == "Magnitud":
+        mags = d["mag"].dropna()
+        hp = df_histograma(d, "mag", np.floor(mags.min() * 2) / 2 if len(mags) else 4.0, (np.ceil(mags.max() * 2) / 2 if len(mags) else 5.0) + 0.5, 0.5)
+        paso, colores = 0.5, [COL_SUP if i >= UMBRAL_CRITICO_MAG else COL_NEUTRO for i in hp["inicio"]]
+        titulo = f"Magnitud mediana M {mags.median():.1f}" if len(mags) else "Sin magnitudes"
+        et_x, et_h = "Magnitud", "Magnitud %{customdata[0]:.1f}–%{customdata[1]:.1f}"
+    else:
+        hp = df_histograma(d, "depth_km", 0, max(float(d["depth_km"].max()) if d["depth_km"].notna().any() else 100, 100) + 25, 25)
+        paso, colores = 25, [COL_SUP if c < 70 else (COL_INT if c < 300 else COL_PRO) for c in hp["centro"]]
+        con_prof = d["depth_km"].notna()
+        titulo = f"{(d.loc[con_prof, 'depth_km'] < 70).mean() * 100:.0f} % superficiales (<70 km)" if con_prof.any() else "Sin profundidades"
+        et_x, et_h = "Profundidad (km)", "Profundidad %{customdata[0]:.0f}–%{customdata[1]:.0f} km"
     fig = go.Figure(go.Bar(
-        x=hp["centro"], y=hp["n"], width=24, marker_color=colores,
-        customdata=np.stack([hp["inicio"], hp["inicio"] + 25, hp["mag_txt"], hp["place"], hp["fecha_txt"]], axis=-1),
-        hovertemplate=("Profundidad %{customdata[0]:.0f}–%{customdata[1]:.0f} km: <b>%{y:,} eventos</b><br>Mayor del tramo: "
-                       "M %{customdata[2]} · %{customdata[3]}<br>%{customdata[4]}<extra></extra>"),
+        x=hp["centro"], y=hp["n"], width=paso * 0.96, marker_color=colores,
+        customdata=np.stack([hp["inicio"], hp["inicio"] + paso, hp["mag_txt"], hp["place"], hp["fecha_txt"]], axis=-1),
+        hovertemplate=(et_h + ": <b>%{y:,} eventos</b><br>Mayor del tramo: M %{customdata[2]} · %{customdata[3]}<br>%{customdata[4]}<extra></extra>"),
     ))
     fig.update_layout(
-        title=dict(text="<b>Distribución de profundidad</b>", x=0.01, font=dict(size=14)),
-        xaxis=dict(title="Profundidad (km)"), yaxis=dict(title="Nº de eventos", rangemode="tozero", gridcolor="#edf2f7"),
+        title=dict(text=f"<b>{titulo}</b>", x=0.01, font=dict(size=14)),
+        xaxis=dict(title=et_x), yaxis=dict(title="Nº de eventos", rangemode="tozero", gridcolor="#edf2f7"),
         template="plotly_white", showlegend=False, height=270, font=FONT, bargap=0.03, margin=dict(l=60, r=20, t=40, b=40),
     )
     return fig
@@ -748,19 +762,45 @@ def top_terremotos(d: pd.DataFrame, n: int = 10) -> pd.DataFrame:
     return d.dropna(subset=["mag"]).sort_values(["mag", "event_time"], ascending=[False, True]).head(n)
 
 
-def preparar_panel(desde, hasta, mag_min, mag_max, zona, celda=None, tab="Países"):
+def frase_resumen(d: pd.DataFrame, desde, hasta, mag_min: float, mag_max: float) -> str:
+    # Una frase que resume el filtro actual (se recalcula con cada filtro).
+    mar = (d["pais"] == SIN_PAIS).mean() * 100
+    cp = d.dropna(subset=["depth_km"])
+    rango = f"M ≥ {mag_min:g}" if mag_max >= 10 else f"M {mag_min:g}–{mag_max:g}"
+    txt = f"Entre <b>{desde}</b> y <b>{hasta}</b> hay <b>{len(d):,}</b> eventos ({rango}): el <b>{mar:.0f} %</b> ocurre en el mar"
+    if len(cp):
+        txt += f" y el <b>{(cp['depth_km'] < 70).mean() * 100:.0f} %</b> son superficiales (&lt;70 km)"
+    mm = d.dropna(subset=["mag"])
+    if len(mm):
+        f = mm.loc[mm["mag"].idxmax()]
+        txt += f". El mayor fue <b>M {f['mag']:.1f}</b> en {f['place']} ({f['fecha_txt'][:10]})."
+    return txt
+
+
+PRESETS_MAG = [(-1.0, "Todas"), (4.0, "≥ 4"), (5.0, "≥ 5"), (6.0, "≥ 6"), (7.0, "≥ 7")]
+
+
+def contadores(desde, hasta, mag_min, mag_max, zona, celda, clases) -> dict:
+    # Nº de eventos que dejaría cada opción de filtro manteniendo el resto (para mostrarlo en los botones).
+    por_mag = {m: len(filtrar(desde, hasta, m, 10.0, True, zona, celda, clases)) for m, _ in PRESETS_MAG}
+    base = filtrar(desde, hasta, mag_min, mag_max, True, zona, celda, None)
+    return {"mag": por_mag, "prof": base["rango_profundidad"].value_counts().to_dict()}
+
+
+def preparar_panel(desde, hasta, mag_min, mag_max, zona, celda=None, tab="Países", clases=None):
     # Calcula los datos de TODO el cuadro de mando para un filtro. Devuelve None si no hay eventos.
     # Los eventos sin magnitud (ND) se incluyen siempre: nunca se descartan ni se rellenan con 0.
-    d = filtrar(desde, hasta, mag_min, mag_max, True, zona, celda)
+    d = filtrar(desde, hasta, mag_min, mag_max, True, zona, celda, clases)
     if d.empty:
         return None
     # El ranking ignora su propio filtro (así conserva el contexto): países ignora «zona», zonas ignora «celda»
-    d_rank = (d if celda is None else filtrar(desde, hasta, mag_min, mag_max, True, zona, None)) if tab == "Zonas" \
-        else (d if zona == "Todas" else filtrar(desde, hasta, mag_min, mag_max, True, "Todas", celda))
-    ref = referencia_2025(mag_min, mag_max, True, zona, celda)
+    d_rank = (d if celda is None else filtrar(desde, hasta, mag_min, mag_max, True, zona, None, clases)) if tab == "Zonas" \
+        else (d if zona == "Todas" else filtrar(desde, hasta, mag_min, mag_max, True, "Todas", celda, clases))
+    ref = referencia_2025(mag_min, mag_max, True, zona, celda, clases)
     zona_txt = zona if celda is None else f"{zona} · celda {ZLAB.get(celda, celda)}"
     return {
         "resumen": f"{len(d):,} de {len(ev):,} eventos · {desde} → {hasta} · M {mag_min:.1f}–{mag_max:.1f} · zona: {zona_txt}",
+        "frase": frase_resumen(d, desde, hasta, mag_min, mag_max),
         "kpis_html": html_kpis(calcular_kpis(d, ref, dias_cubiertos(desde, hasta))),
         "d": d, "d_rank": d_rank, "top": top_terremotos(d),
     }
@@ -773,11 +813,26 @@ estilo = {"description_width": "90px"}
 
 w_desde = widgets.DatePicker(description="Desde", style=estilo, layout=widgets.Layout(width="230px"))
 w_hasta = widgets.DatePicker(description="Hasta", style=estilo, layout=widgets.Layout(width="230px"))
-w_mag = widgets.FloatRangeSlider(value=[4.0, 10.0], min=0.0, max=10.0, step=0.1, description="Magnitud", style=estilo,
+w_mag = widgets.FloatRangeSlider(value=[4.0, 10.0], min=-1.0, max=10.0, step=0.1, description="Magnitud", style=estilo,
                                  continuous_update=False, readout_format=".1f", layout=widgets.Layout(width="360px"))
 w_zona = widgets.Dropdown(options=zonas, value="Todas", description="País / zona", style=estilo, layout=widgets.Layout(width="300px"))
 w_gran = widgets.ToggleButtons(options=["Día", "Semana", "Mes"], value="Día", description="Línea", style={"description_width": "50px", "button_width": "70px"})
 w_rank = widgets.ToggleButtons(options=["Países", "Zonas"], value="Países", description="Ranking", style={"description_width": "60px", "button_width": "80px"})
+ACERCA_HTML = '''
+<b>Fuentes.</b> Histórico 2025: USGS, M ≥ 4.0 de todo el mundo (por meses, deduplicado por id). Live: feed <i>all_day</i> de USGS cada 60 s, todas las magnitudes y solo
+«earthquake». Países: <i>paises.geojson</i> (ADM0_A3) cruzado por punto en polígono.<br>
+<b>Método.</b> Epicentro sin país → «Sin país asignado» (nunca el país más cercano). Sin magnitud → ND (nunca 0). KPIs comparados con el ritmo medio de 2025 (eventos/365)
+para los mismos filtros y solo con M ≥ 4.0. Profundidad resumida con la <b>mediana</b> (distribución asimétrica).<br>
+<b>Límites.</b> Entre el histórico y el live no hay medición (hueco, no ceros). Por defecto M ≥ 4.0 para no mezclar sismos pequeños del live con el histórico. Las escalas
+de magnitud de USGS (mww, mb, ml…) no son estrictamente comparables. Las zonas son celdas de 8°×8° (aproximadas).
+'''
+
+w_presets = [widgets.Button(description=t, layout=widgets.Layout(width="104px")) for _, t in PRESETS_MAG]
+w_cls = [widgets.Checkbox(value=True, description=c.split(" ")[0], indent=False, layout=widgets.Layout(width="150px")) for c in CLASES_PROF]
+w_hist = widgets.ToggleButtons(options=["Profundidad", "Magnitud"], value="Profundidad", description="Histograma", style={"description_width": "80px", "button_width": "100px"})
+lbl_frase = widgets.HTML()
+acerca = widgets.Accordion(children=[widgets.HTML(ACERCA_HTML)], selected_index=None)
+acerca.set_title(0, "ⓘ Acerca de estos datos: fuentes, método y límites")
 w_quitar = widgets.Button(description="Quitar zona", icon="times", layout=widgets.Layout(width="140px", display="none"))
 w_reset = widgets.Button(description="Restablecer", icon="refresh", layout=widgets.Layout(width="130px"))
 
@@ -785,6 +840,7 @@ lbl_resumen = widgets.HTML()
 kpi_html = widgets.HTML()
 out_mapa, out_linea, out_pais, out_prof = (widgets.Output() for _ in range(4))
 caja_lista = widgets.VBox(layout=widgets.Layout(width="100%"))
+
 
 # sel = índice del terremoto marcado · celda = celda 8°x8° elegida en el ranking de zonas
 estado = {"d": None, "d_rank": None, "top": pd.DataFrame(), "sel": None, "celda": None}
@@ -795,6 +851,22 @@ def pintar_mapa() -> None:
     with out_mapa:
         clear_output(wait=True)
         figura_mapa(estado["d"], sel).show(config=CONFIG_PLOTLY)
+
+
+def pintar_hist(_=None) -> None:
+    if estado["d"] is None or estado["d"].empty:
+        return
+    with out_prof:
+        clear_output(wait=True)
+        figura_profundidad(estado["d"], w_hist.value).show(config=CONFIG_PLOTLY)
+
+
+def clases_activas() -> list[str]:
+    return [c for c, w in zip(CLASES_PROF, w_cls) if w.value]
+
+
+def fijar_preset(m: float) -> None:
+    w_mag.value = (m, 10.0)
 
 
 def pintar_linea(_=None) -> None:
@@ -860,13 +932,19 @@ def pintar(_=None) -> None:
     try:
         if w_desde.value is None or w_hasta.value is None:
             return
-        panel = preparar_panel(w_desde.value, w_hasta.value, w_mag.value[0], w_mag.value[1], w_zona.value, estado["celda"], w_rank.value)
+        panel = preparar_panel(w_desde.value, w_hasta.value, w_mag.value[0], w_mag.value[1], w_zona.value, estado["celda"], w_rank.value, clases_activas())
+        cont = contadores(w_desde.value, w_hasta.value, w_mag.value[0], w_mag.value[1], w_zona.value, estado["celda"], clases_activas())
+        for (m, t), b in zip(PRESETS_MAG, w_presets):   # botones con contador; el activo se resalta
+            b.description = f"{t} ({cont['mag'][m]:,})"
+            b.button_style = "info" if (w_mag.value[0] == m and w_mag.value[1] == 10.0) else ""
+        for c, w in zip(CLASES_PROF, w_cls):
+            w.description = f"{c.split(' ')[0]} ({cont['prof'].get(c, 0):,})"
         w_quitar.layout.display = "none" if estado["celda"] is None else "inline-flex"
         if estado["celda"] is not None:
             w_quitar.description = f"Zona: {ZLAB.get(estado['celda'], '')} ✕"
         if panel is None:
             lbl_resumen.value = "<b>Sin eventos para esta combinación de filtros.</b> Amplía el periodo o el rango de magnitud."
-            kpi_html.value, caja_lista.children = "", []
+            kpi_html.value, lbl_frase.value, caja_lista.children = "", "", []
             estado["d"] = None
             for o in (out_mapa, out_linea, out_pais, out_prof):
                 with o:
@@ -877,13 +955,12 @@ def pintar(_=None) -> None:
             estado["sel"] = None
         lbl_resumen.value = f"<b>Mostrando:</b> {panel['resumen']}"
         kpi_html.value = panel["kpis_html"]
+        lbl_frase.value = panel["frase"]
         pintar_lista()
         pintar_mapa()
         pintar_linea()
         pintar_pais()
-        with out_prof:
-            clear_output(wait=True)
-            figura_profundidad(panel["d"]).show(config=CONFIG_PLOTLY)
+        pintar_hist()
     except Exception:
         log.exception("Fallo al pintar el cuadro de mando")
         lbl_resumen.value = "<b>Error al pintar el cuadro de mando</b><pre>" + traceback.format_exc() + "</pre>"
@@ -897,30 +974,39 @@ def quitar_zona(_=None) -> None:
 def restablecer(_=None) -> None:
     # Restaura todos los controles y repinta UNA sola vez.
     estado.update(sel=None, celda=None)
-    for w in (w_desde, w_hasta, w_mag, w_zona, w_rank):
+    controles = (w_desde, w_hasta, w_mag, w_zona, w_rank, *w_cls)
+    for w in controles:
         w.unobserve(pintar, names="value")
     w_desde.value, w_hasta.value = rango_fechas()
-    w_mag.value, w_zona.value, w_rank.value, w_gran.value = (4.0, 10.0), "Todas", "Países", "Día"
-    for w in (w_desde, w_hasta, w_mag, w_zona, w_rank):
+    w_mag.value, w_zona.value, w_rank.value, w_gran.value, w_hist.value = (4.0, 10.0), "Todas", "Países", "Día", "Profundidad"
+    for w in w_cls:
+        w.value = True
+    for w in controles:
         w.observe(pintar, names="value")
     pintar()
 
 
 w_desde.value, w_hasta.value = rango_fechas()
-for w in (w_desde, w_hasta, w_mag, w_zona, w_rank):
+for w in (w_desde, w_hasta, w_mag, w_zona, w_rank, *w_cls):
     w.observe(pintar, names="value")
+for (m, _t), b in zip(PRESETS_MAG, w_presets):
+    b.on_click(lambda _b, m=m: fijar_preset(m))
+w_hist.observe(pintar_hist, names="value")
 w_gran.observe(pintar_linea, names="value")     # cambiar la granularidad solo repinta la línea
 w_reset.on_click(restablecer)
 w_quitar.on_click(quitar_zona)
 
 display(widgets.VBox([
     widgets.HBox([w_desde, w_hasta, w_zona], layout=widgets.Layout(flex_flow="row wrap")),
-    widgets.HBox([w_mag, w_gran, w_rank, w_quitar, w_reset], layout=widgets.Layout(flex_flow="row wrap")),
-    lbl_resumen, kpi_html,
+    widgets.HBox([w_mag, *w_presets], layout=widgets.Layout(flex_flow="row wrap")),
+    widgets.HBox([widgets.HTML("<b>Profundidad:</b>&nbsp;"), *w_cls], layout=widgets.Layout(flex_flow="row wrap", align_items="center")),
+    widgets.HBox([w_gran, w_rank, w_hist, w_quitar, w_reset], layout=widgets.Layout(flex_flow="row wrap")),
+    lbl_resumen, kpi_html, lbl_frase,
     widgets.HBox([
         widgets.VBox([out_mapa, out_linea], layout=widgets.Layout(width="60%")),
         widgets.VBox([out_pais, caja_lista, out_prof], layout=widgets.Layout(width="40%")),
     ]),
+    acerca,
 ]))
 pintar()
 """),
