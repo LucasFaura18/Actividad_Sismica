@@ -596,7 +596,58 @@ print("\n⑤ Los 10 mayores terremotos:")
 print(d_ej.dropna(subset=["mag"]).nlargest(10, "mag")[["fecha_txt", "mag", "depth_km", "pais", "place"]].to_string(index=False))
 """),
     md(r"""
-## 6. Cuadro de mando interactivo
+## 6. Cuadro de mando: la misma web de Netlify, dentro del cuaderno
+
+Para no mantener **dos implementaciones** del cuadro de mando, esta celda toma la plantilla `dashboard/index.html` (la que
+se publica en Netlify) y le incrusta los datos de este cuaderno. El resultado se muestra aquí mismo en un `iframe` y también se guarda como `cuadro_mando_instantanea.html`
+(se abre en cualquier navegador sin servidor). Es **idéntico** a la web: mismos filtros, KPIs, pestañas y tooltips. (Más abajo hay una versión alternativa construida con widgets de Python.)
+"""),
+    code(r"""
+import json
+from datetime import datetime, timezone
+from pathlib import Path
+
+plantilla = next((c / "dashboard" / "index.html" for c in (Path.cwd(), Path.cwd().parent) if (c / "dashboard" / "index.html").exists()), None)
+if plantilla is None:
+    raise FileNotFoundError("No se encuentra dashboard/index.html: ejecuta el cuaderno dentro del repositorio")
+
+e = ev.sort_values("time_ms")
+paises_idx = sorted(e["pais"].unique(), key=lambda p: (p != SIN_PAIS, p))
+fuentes_idx = ["Histórico 2025", "Live (reciente)"]
+nulo = lambda serie, nd: [None if pd.isna(v) else round(float(v), nd) for v in serie]   # NaN -> null (ND, nunca 0)
+datos = {
+    "generado": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+    "fuentes": fuentes_idx, "paises": paises_idx,
+    "t": e["time_ms"].astype("int64").tolist(),
+    "mag": nulo(e["mag"], 2), "prof": nulo(e["depth_km"], 1),
+    "lat": e["lat"].astype(float).round(3).tolist(), "lon": e["lon"].astype(float).round(3).tolist(),
+    "pais": e["pais"].map({p: i for i, p in enumerate(paises_idx)}).tolist(),
+    "fuente": e["fuente"].map({f: i for i, f in enumerate(fuentes_idx)}).fillna(-1).astype(int).tolist(),
+    "lugar": e["place"].tolist(),
+}
+MARCA = "<script>" + chr(10) + chr(34) + "use strict" + chr(34)    # inicio del script principal de la plantilla
+incrustado = "<script>window.DATOS=" + json.dumps(datos, ensure_ascii=False, separators=(",", ":")).replace("</", "<" + chr(92) + "/") + ";</script>" + chr(10)
+html = plantilla.read_text(encoding="utf-8")
+assert MARCA in html, "La plantilla cambió: no se encuentra el script principal"
+html = html.replace(MARCA, incrustado + MARCA, 1)
+destino = Path("cuadro_mando_instantanea.html")
+destino.write_text(html, encoding="utf-8")
+print(f"Instantánea guardada en {destino.resolve()} ({destino.stat().st_size / 1024:.0f} KB) · {len(e):,} eventos incrustados")
+
+import uuid
+from IPython.display import display
+
+# El HTML se carga en el iframe desde una URL blob: (un srcdoc rompe MapLibre: el mapa y los puntos no cargan).
+# Se envía como HTML crudo (raw=True) para que IPython no avise de «usar IFrame», que no admite contenido incrustado.
+marco = "cm_" + uuid.uuid4().hex[:8]
+contenido_js = json.dumps(html).replace("</", "<" + chr(92) + "/")   # evita cerrar el <script> antes de tiempo
+display({"text/html": (
+    f'<iframe id="{marco}" style="width:100%;height:860px;border:1px solid #e2e8f0;border-radius:6px" title="Cuadro de mando"></iframe>'
+    f'<script>(function(){{var h={contenido_js};document.getElementById("{marco}").src=URL.createObjectURL(new Blob([h],{{type:"text/html"}}));}})();</script>'
+)}, raw=True)
+"""),
+    md(r"""
+### 6b. Versión alternativa con widgets de Python
 
 Cinco visualizaciones: **mapa** y **línea temporal** (día / semana / mes) en la zona central; **ranking de países o de zonas**, **lista de los 10 mayores
 terremotos** e **histograma de profundidad** en la zona derecha. No hay selector de fuente: se usan siempre el histórico 2025 **y** el flujo live. Pasa el cursor sobre cualquier elemento para ver el detalle
@@ -1009,45 +1060,6 @@ display(widgets.VBox([
     acerca,
 ]))
 pintar()
-"""),
-    md(r"""
-### Instantánea para entregar (la misma web, con los datos incrustados)
-
-Para no mantener **dos implementaciones** del cuadro de mando, esta celda toma la plantilla `dashboard/index.html` (la que
-se publica en Netlify) y le incrusta los datos de este cuaderno. El HTML resultante se abre en cualquier navegador sin servidor
-y es **idéntico** a la web: mismos filtros, KPIs, pestañas y tooltips. (Los widgets de arriba son la versión interactiva dentro de Jupyter.)
-"""),
-    code(r"""
-import json
-from datetime import datetime, timezone
-from pathlib import Path
-
-plantilla = next((c / "dashboard" / "index.html" for c in (Path.cwd(), Path.cwd().parent) if (c / "dashboard" / "index.html").exists()), None)
-if plantilla is None:
-    raise FileNotFoundError("No se encuentra dashboard/index.html: ejecuta el cuaderno dentro del repositorio")
-
-e = ev.sort_values("time_ms")
-paises_idx = sorted(e["pais"].unique(), key=lambda p: (p != SIN_PAIS, p))
-fuentes_idx = ["Histórico 2025", "Live (reciente)"]
-nulo = lambda serie, nd: [None if pd.isna(v) else round(float(v), nd) for v in serie]   # NaN -> null (ND, nunca 0)
-datos = {
-    "generado": datetime.now(timezone.utc).isoformat(timespec="seconds"),
-    "fuentes": fuentes_idx, "paises": paises_idx,
-    "t": e["time_ms"].astype("int64").tolist(),
-    "mag": nulo(e["mag"], 2), "prof": nulo(e["depth_km"], 1),
-    "lat": e["lat"].astype(float).round(3).tolist(), "lon": e["lon"].astype(float).round(3).tolist(),
-    "pais": e["pais"].map({p: i for i, p in enumerate(paises_idx)}).tolist(),
-    "fuente": e["fuente"].map({f: i for i, f in enumerate(fuentes_idx)}).fillna(-1).astype(int).tolist(),
-    "lugar": e["place"].tolist(),
-}
-MARCA = "<script>" + chr(10) + chr(34) + "use strict" + chr(34)    # inicio del script principal de la plantilla
-incrustado = "<script>window.DATOS=" + json.dumps(datos, ensure_ascii=False, separators=(",", ":")).replace("</", "<" + chr(92) + "/") + ";</script>" + chr(10)
-html = plantilla.read_text(encoding="utf-8")
-assert MARCA in html, "La plantilla cambió: no se encuentra el script principal"
-html = html.replace(MARCA, incrustado + MARCA, 1)
-destino = Path("cuadro_mando_instantanea.html")
-destino.write_text(html, encoding="utf-8")
-print(f"Instantánea guardada en {destino.resolve()} ({destino.stat().st_size / 1024:.0f} KB) · {len(e):,} eventos incrustados")
 """),
     md(r"""
 ## 7. Evidencias numéricas de las conclusiones
