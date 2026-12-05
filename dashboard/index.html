@@ -9,88 +9,85 @@
 <style>
   :root{--sup:#d7301f;--int:#f0a030;--pro:#2b6cb0;--neu:#4a5568;--gris:#a0aec0;--txt:#1a202c;--sub:#718096;--linea:#e2e8f0}
   *{box-sizing:border-box}
-  body{margin:0;font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;color:var(--txt);background:#fff}
-  main{max-width:1280px;margin:0 auto;padding:0 20px 48px}
-  header{padding:28px 0 8px}
-  h1{font-size:26px;margin:0 0 4px;letter-spacing:-.01em}
-  .lema{color:var(--sub);margin:0;max-width:820px}
-  .filtros{position:sticky;top:0;z-index:20;background:rgba(255,255,255,.96);backdrop-filter:blur(6px);
-           display:flex;flex-wrap:wrap;gap:14px 18px;align-items:flex-end;padding:12px 0;border-bottom:1px solid var(--linea);margin-top:14px}
-  .filtros label{display:flex;flex-direction:column;font-size:11px;font-weight:600;color:var(--sub);text-transform:uppercase;letter-spacing:.05em;gap:3px}
-  .filtros select,.filtros input[type=date],.filtros input[type=number]{font:14px inherit;padding:6px 8px;border:1px solid var(--linea);border-radius:6px;background:#fff;color:var(--txt)}
-  .filtros input[type=number]{width:72px}
-  .filtros .chk{flex-direction:row;align-items:center;gap:6px;text-transform:none;font-size:13px;letter-spacing:0;font-weight:500;color:var(--txt)}
-  button{font:600 13px inherit;padding:7px 14px;border-radius:6px;border:1px solid var(--linea);background:#fff;cursor:pointer;color:var(--neu)}
+  html,body{height:100%;margin:0;overflow:hidden}
+  body{font:13px/1.35 system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;color:var(--txt);background:#fff}
+  .app{height:100vh;min-height:600px;display:grid;grid-template-rows:auto auto minmax(0,1fr);gap:8px;padding:8px 16px 10px}
+
+  /* barra superior: marca + filtros */
+  .top{display:flex;flex-wrap:wrap;align-items:flex-end;gap:8px 16px;border-bottom:1px solid var(--linea);padding-bottom:8px}
+  .marca{min-width:190px;margin-right:6px}
+  .marca b{display:block;font-size:17px;letter-spacing:-.01em}
+  .marca span{color:var(--sub);font-size:11.5px}
+  .top label{display:flex;flex-direction:column;font-size:10px;font-weight:600;color:var(--sub);text-transform:uppercase;letter-spacing:.05em;gap:2px}
+  .top select,.top input[type=date],.top input[type=number]{font:12.5px inherit;padding:4px 6px;border:1px solid var(--linea);border-radius:5px;background:#fff;color:var(--txt)}
+  .top input[type=number]{width:62px}
+  .top .chk{flex-direction:row;align-items:center;gap:5px;text-transform:none;font-size:12px;letter-spacing:0;font-weight:500;color:var(--txt);padding-bottom:5px}
+  button{font:600 12px inherit;padding:5px 12px;border-radius:5px;border:1px solid var(--linea);background:#fff;cursor:pointer;color:var(--neu)}
   button:hover{background:#f7fafc}
-  #resumen{color:var(--sub);font-size:13px;margin:12px 0 4px;min-height:20px}
-  .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:18px;margin:8px 0 22px}
-  .kpi{border-top:3px solid var(--gris);padding:8px 2px 0}
-  .kpi h3{margin:0;font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:var(--sub)}
-  .kpi .v{font-size:36px;font-weight:700;line-height:1.15;margin:2px 0}
-  .kpi .c{font-size:13px}
-  .kpi .c small{display:block;color:var(--sub)}
-  section.g{margin:0 0 26px}
-  section.g>h2{font-size:16px;margin:0 0 2px}
-  section.g>p{margin:0 0 6px;color:var(--sub);font-size:13px}
-  #mapa{height:540px}
-  #linea{height:300px}
-  .fila3{display:grid;grid-template-columns:1.2fr 1fr 1fr;gap:20px}
-  .fila3>div>div{height:380px}
-  .vacio{padding:60px 0;text-align:center;color:var(--sub);font-size:17px}
-  .texto{max-width:900px}
-  .texto h2{font-size:20px;margin:34px 0 10px}
-  .texto li{margin-bottom:12px}
-  .nota{font-size:13px;color:var(--sub);border-left:3px solid var(--linea);padding-left:12px}
-  footer{margin-top:40px;padding-top:14px;border-top:1px solid var(--linea);font-size:12px;color:var(--sub)}
-  @media(max-width:900px){.fila3{grid-template-columns:1fr}#mapa{height:420px}}
+  #pie{margin-left:auto;font-size:10.5px;color:var(--sub);align-self:flex-start}
+
+  /* KPIs */
+  .kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}
+  .kpi{border-top:3px solid var(--gris);padding:4px 2px 0;min-width:0}
+  .kpi h3{margin:0;font-size:10.5px;text-transform:uppercase;letter-spacing:.05em;color:var(--sub)}
+  .kpi .v{font-size:27px;font-weight:700;line-height:1.15}
+  .kpi .c{font-size:11.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .kpi .c small{display:block;color:var(--sub);overflow:hidden;text-overflow:ellipsis}
+
+  /* rejilla de gráficos: todo cabe en la ventana */
+  .contenido{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:14px;min-height:0}
+  .col{display:grid;gap:8px;min-height:0}
+  .izq{grid-template-rows:minmax(0,1.7fr) minmax(0,1fr)}
+  .der{grid-template-rows:minmax(0,1.25fr) minmax(0,1fr) minmax(0,1fr)}
+  .panel{display:flex;flex-direction:column;min-height:0;min-width:0}
+  .panel h2{margin:0 0 2px;font-size:12.5px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .panel h2 small{font-weight:400;color:var(--sub);margin-left:6px;font-size:11px}
+  .graf{position:relative;flex:1;min-height:0}
+  .graf>div{position:absolute;inset:0}
+  .vacio{display:flex;align-items:center;justify-content:center;color:var(--sub);font-size:16px;text-align:center}
+  [hidden]{display:none!important}
+
+  /* pantallas estrechas: se apila y permite scroll */
+  @media(max-width:1000px){
+    html,body{overflow:auto}
+    .app{height:auto}
+    .kpis{grid-template-columns:repeat(2,minmax(0,1fr))}
+    .contenido{grid-template-columns:1fr}
+    .izq,.der{grid-template-rows:none}
+    .panel{height:340px}.izq .panel:first-child{height:420px}
+  }
 </style>
 </head>
 <body>
-<main>
-<header>
-  <h1>Observatorio de actividad sísmica</h1>
-  <p class="lema"><b>Objetivo:</b> ver de un vistazo dónde y cuándo se concentra la sismicidad mundial y si el periodo elegido es normal o anómalo respecto a 2025.
-  <b>Audiencia:</b> Protección Civil y equipos de seguimiento de riesgo.</p>
-</header>
+<div class="app">
+  <div class="top">
+    <div class="marca"><b>Observatorio sísmico</b><span id="resumen">Cargando datos…</span></div>
+    <label>Fuente<select id="f-fuente"></select></label>
+    <label>Desde<input type="date" id="f-desde"></label>
+    <label>Hasta<input type="date" id="f-hasta"></label>
+    <label>Mag. mín.<input type="number" id="f-mmin" min="-1" max="10" step="0.1" value="0"></label>
+    <label>Mag. máx.<input type="number" id="f-mmax" min="-1" max="10" step="0.1" value="10"></label>
+    <label class="chk"><input type="checkbox" id="f-nd" checked> Incluir ND</label>
+    <label>País / zona<select id="f-zona"></select></label>
+    <button id="f-reset" type="button">Restablecer</button>
+    <span id="pie"></span>
+  </div>
 
-<div class="filtros" id="filtros">
-  <label>Fuente<select id="f-fuente"></select></label>
-  <label>Desde<input type="date" id="f-desde"></label>
-  <label>Hasta<input type="date" id="f-hasta"></label>
-  <label>Magnitud mín.<input type="number" id="f-mmin" min="-1" max="10" step="0.1" value="0"></label>
-  <label>Magnitud máx.<input type="number" id="f-mmax" min="-1" max="10" step="0.1" value="10"></label>
-  <label class="chk"><input type="checkbox" id="f-nd" checked> Incluir magnitud ND</label>
-  <label>País / zona<select id="f-zona"></select></label>
-  <button id="f-reset" type="button">Restablecer</button>
-</div>
-
-<div id="resumen">Cargando datos…</div>
-<div id="panel" hidden>
   <div class="kpis" id="kpis"></div>
 
-  <section class="g"><h2>¿Dónde ocurren?</h2><p>Color = profundidad del foco (rojo: superficial, más dañino) · tamaño = magnitud</p><div id="mapa"></div></section>
-  <section class="g"><h2>¿Cuándo?</h2><p id="linea-sub"></p><div id="linea"></div></section>
-  <div class="fila3">
-    <section class="g"><h2>Países / zonas con más sismos</h2><p>«Sin país asignado» = mar o fuera de los polígonos del catálogo</p><div><div id="pais"></div></div></section>
-    <section class="g"><h2>Distribución de magnitud</h2><p>Nº de eventos por tramo de 0,2</p><div><div id="hmag"></div></div></section>
-    <section class="g"><h2>Distribución de profundidad</h2><p>Nº de eventos por tramo de 25 km</p><div><div id="hprof"></div></div></section>
+  <div class="contenido" id="panel">
+    <div class="col izq">
+      <section class="panel"><h2>¿Dónde ocurren?<small>color = profundidad del foco · tamaño = magnitud</small></h2><div class="graf"><div id="mapa"></div></div></section>
+      <section class="panel"><h2>¿Cuándo?<small id="linea-sub"></small></h2><div class="graf"><div id="linea"></div></div></section>
+    </div>
+    <div class="col der">
+      <section class="panel"><h2>Países / zonas con más sismos<small>«Sin país asignado» = mar</small></h2><div class="graf"><div id="pais"></div></div></section>
+      <section class="panel"><h2>Distribución de magnitud<small>eventos por tramo de 0,2</small></h2><div class="graf"><div id="hmag"></div></div></section>
+      <section class="panel"><h2>Distribución de profundidad<small>eventos por tramo de 25 km</small></h2><div class="graf"><div id="hprof"></div></div></section>
+    </div>
   </div>
+  <div class="vacio" id="vacio" hidden>Sin eventos para esta combinación de filtros. Amplía el periodo o el rango de magnitud.</div>
 </div>
-<div class="vacio" id="vacio" hidden>Sin eventos para esta combinación de filtros. Amplía el periodo o el rango de magnitud.</div>
-
-<div class="texto">
-  <h2>Conclusiones (histórico 2025, M ≥ 4.0)</h2>
-  <ol>
-    <li><b>La sismicidad de 2025 es sobre todo superficial, y lo más intenso aún más.</b> El 74,8 % de los eventos tiene el foco a menos de 70 km y, entre los 145 eventos M ≥ 6, el 88,3 %. Un foco somero transmite más energía a la superficie: los sismos grandes son además los más dañinos. Los focos de más de 300 km son solo el 6,0 % y se concentran en zonas de subducción (Pacífico occidental y Sudamérica, en azul en el mapa).</li>
-    <li><b>Julio fue un mes anómalo: 2.684 eventos, un 76 % por encima de la media mensual (1.525).</b> Coincide con el terremoto de M 8.8 de Kamchatka (29 de julio, 35 km de profundidad), el mayor del año: en julio hubo 413 eventos M ≥ 5 frente a una media de 156 en el resto de meses, y 1.376 de los 2.684 eventos del mes llevan «Russia» en su ubicación. Un pico no indica por sí solo un cambio de tendencia: aquí lo explica una única secuencia de réplicas.</li>
-    <li><b>El 78,4 % de los eventos cae en «Sin país asignado» (mar), y es peor en los grandes:</b> el 84,8 % de los M ≥ 5 y el 84,1 % de los M ≥ 6. Los cinco países con más eventos suman solo el 8,2 % del total. Un ranking por país infravalora la exposición real: la mayor parte de la energía se libera en dorsales y fosas oceánicas. <i>Limitación:</i> parte de esos eventos son costeros y quedan fuera de los 177 polígonos del catálogo; no se asigna el país más cercano para no inventar atribuciones.</li>
-    <li><b>La distribución sigue la ley de Gutenberg-Richter:</b> cada punto de magnitud reduce la frecuencia aproximadamente un orden de magnitud (18.302 eventos M ≥ 4 → 2.129 M ≥ 5 → 145 M ≥ 6 → 16 M ≥ 7). Los 16 eventos M ≥ 7 de 2025 (≈ 1,3 al mes) sirven de referencia: el KPI de magnitud máxima se compara con M 7.0.</li>
-  </ol>
-  <p class="nota">El histórico solo contiene M ≥ 4.0, así que la comparación con el flujo live (que incluye magnitudes menores) se hace solo con los eventos M ≥ 4.0 del periodo. Las conclusiones se refieren a 2025; no son una predicción.</p>
-</div>
-
-<footer id="pie">Fuente: USGS Earthquake Catalog (dominio público) · países: Natural Earth · Procesado con Kafka + PostgreSQL + PIP espacial.</footer>
-</main>
 
 <script>
 "use strict";
@@ -99,7 +96,7 @@ const CLASES = ["Superficial (<70 km)", "Intermedia (70–300 km)", "Profunda (>
 const COL_CLASE = [COL.sup, COL.int, COL.pro, COL.gris];
 const SIN_PAIS = "Sin país asignado";
 const UMBRAL = 7.0, DIAS_2025 = 365;
-const FONT = {family: "system-ui, -apple-system, Segoe UI, Arial, sans-serif", size: 12, color: "#2d3748"};
+const FONT = {family: "system-ui, -apple-system, Segoe UI, Arial, sans-serif", size: 11, color: "#2d3748"};
 const CFG = {responsive: true, displaylogo: false, modeBarButtonsToRemove: ["lasso2d", "select2d"]};
 const $ = id => document.getElementById(id);
 const num = (v, d = 0) => v.toLocaleString("es-ES", {minimumFractionDigits: d, maximumFractionDigits: d, useGrouping: "always"});
@@ -132,7 +129,7 @@ async function iniciar() {
   const conteo = {}; R.forEach(r => conteo[r.pais] = (conteo[r.pais] || 0) + 1);
   const zonas = Object.keys(conteo).filter(p => p !== SIN_PAIS).sort((a, b) => conteo[b] - conteo[a]);
   $("f-zona").innerHTML = ["Todas", SIN_PAIS, ...zonas].map(z => `<option>${z}</option>`).join("");
-  $("pie").innerHTML += ` · Datos generados el ${D.generado.slice(0, 10)} · ${num(R.length)} eventos`;
+  $("pie").textContent = `Fuente: USGS · datos del ${D.generado.slice(0, 10)}`;
 
   $("f-fuente").value = "Histórico 2025";
   ajustarFechas();
@@ -250,7 +247,7 @@ function pintarKpis(ks) {
 
 // ---------- gráficos ----------
 const baseLayout = () => ({font: FONT, paper_bgcolor: "#fff", plot_bgcolor: "#fff", showlegend: false,
-                           margin: {l: 60, r: 20, t: 10, b: 40}});
+                           margin: {l: 48, r: 12, t: 6, b: 34}});
 
 function graficoMapa(d) {
   const trazas = [];
@@ -299,7 +296,7 @@ function graficoLinea(d) {
     type: "scatter", mode: "lines+markers", x, y, customdata: cd, line: {color: COL.neu, width: 2.5}, marker: {size: 6},
     hovertemplate: "%{x}<br><b>%{y:,} eventos</b><br>Mayor: M %{customdata[0]} · %{customdata[1]}<br>Profundidad: %{customdata[2]} km<extra></extra>",
   }], {
-    ...baseLayout(), margin: {l: 60, r: 20, t: 30, b: 30},
+    ...baseLayout(), margin: {l: 48, r: 14, t: 22, b: 26},
     yaxis: {title: "Nº de eventos", rangemode: "tozero", gridcolor: "#edf2f7", tickformat: ","}, xaxis: {gridcolor: "#fff", tickformat: mensual ? "%Y-%m" : "%d %b"},
     annotations: [{x: x[pico], y: y[pico], text: `<b>Pico: ${num(y[pico])}</b>`, showarrow: true, arrowcolor: COL.gris, ax: 0, ay: -28, font: {color: COL.sup}}],
     shapes: [{type: "line", xref: "paper", x0: 0, x1: 1, y0: mediaY, y1: mediaY, line: {color: COL.gris, dash: "dot"}}],
@@ -308,18 +305,24 @@ function graficoLinea(d) {
     text: `media ${num(mediaY)}/${unidad}`, font: {color: COL.sub || "#718096"}}});
 }
 
+// Nº de barras del ranking según la altura real del panel (evita barras ilegibles en pantallas bajas)
+function topPaises() {
+  const h = $("pais").clientHeight || 300;
+  return Math.max(4, Math.min(10, Math.floor((h - 36) / 21)));
+}
+
 function graficoPais(d) {
   const g = agrupar(d, r => r.pais);
   const filas = [...g.entries()].map(([p, arr]) => ({p, n: arr.length, m: mayor(arr)}))
-    .sort((a, b) => b.n - a.n).slice(0, 10).reverse();
+    .sort((a, b) => b.n - a.n).slice(0, topPaises()).reverse();
   Plotly.react("pais", [{
     type: "bar", orientation: "h", x: filas.map(f => f.n), y: filas.map(f => f.p),
     text: filas.map(f => num(f.n)), textposition: "outside", cliponaxis: false,
     marker: {color: filas.map(f => f.p === SIN_PAIS ? COL.gris : COL.neu)},
     customdata: filas.map(f => [magTxt(f.m), f.m ? f.m.lugar : "—", f.m ? fechaTxt(f.m.t) : "—", profTxt(f.m)]),
     hovertemplate: "<b>%{y}</b>: %{x:,} eventos<br>Mayor: M %{customdata[0]} · %{customdata[1]}<br>%{customdata[2]} · prof. %{customdata[3]} km<extra></extra>",
-  }], {...baseLayout(), margin: {l: 130, r: 50, t: 10, b: 40},
-       xaxis: {title: "Nº de eventos", range: [0, Math.max(...filas.map(f => f.n)) * 1.2], gridcolor: "#edf2f7"},
+  }], {...baseLayout(), margin: {l: 104, r: 40, t: 4, b: 30},
+       xaxis: {title: {text: "Nº de eventos", standoff: 2}, range: [0, Math.max(...filas.map(f => f.n)) * 1.2], gridcolor: "#edf2f7"},
        yaxis: {automargin: true}}, CFG);
 }
 
@@ -348,11 +351,11 @@ function graficoMag(d) {
     customdata: h.map(b => b.cd),
     hovertemplate: "Magnitud %{customdata[0]}–%{customdata[1]}: <b>%{y:,} eventos</b><br>Mayor del tramo: M %{customdata[2]} · %{customdata[3]}<br>%{customdata[4]} · prof. %{customdata[5]} km<extra></extra>",
   }], {...baseLayout(), bargap: 0.03,
-       xaxis: {title: "Magnitud", range: mags.length ? [Math.floor(Math.min(...mags)) - 0.4, Math.max(Math.max(...mags), 6.5) + 0.6] : undefined},
+       xaxis: {title: {text: "Magnitud", standoff: 2}, range: mags.length ? [Math.floor(Math.min(...mags)) - 0.4, Math.max(Math.max(...mags), 6.5) + 0.6] : undefined},
        yaxis: {title: "Nº de eventos", rangemode: "tozero", gridcolor: "#edf2f7"},
        shapes: [{type: "line", x0: 6, x1: 6, yref: "paper", y0: 0, y1: 1, line: {color: COL.sup, dash: "dash"}}],
        annotations: [{x: 6, xanchor: "left", yref: "paper", y: 1, yanchor: "top", showarrow: false, xshift: 4,
-                      text: `M6 umbral crítico<br>${num(n6)} eventos ≥ M6`, font: {color: COL.sup}, align: "left"}]}, CFG);
+                      text: `umbral M6 · ${num(n6)} eventos`, font: {color: COL.sup}, align: "left"}]}, CFG);
 }
 
 function graficoProf(d) {
@@ -362,7 +365,7 @@ function graficoProf(d) {
     marker: {color: h.map(b => b.centro < 70 ? COL.sup : b.centro < 300 ? COL.int : COL.pro)},
     customdata: h.map(b => b.cd),
     hovertemplate: "Profundidad %{customdata[0]}–%{customdata[1]} km: <b>%{y:,} eventos</b><br>Mayor del tramo: M %{customdata[2]} · %{customdata[3]}<br>%{customdata[4]}<extra></extra>",
-  }], {...baseLayout(), bargap: 0.03, xaxis: {title: "Profundidad (km)"},
+  }], {...baseLayout(), bargap: 0.03, xaxis: {title: {text: "Profundidad (km)", standoff: 2}},
        yaxis: {title: "Nº de eventos", rangemode: "tozero", gridcolor: "#edf2f7"}}, CFG);
 }
 
@@ -370,20 +373,23 @@ function pintar() {
   const f = leerFiltros();
   const d = filtrar(f);
   if (!d.length) {
-    $("panel").hidden = true; $("vacio").hidden = false;
-    $("resumen").textContent = "0 eventos con los filtros actuales"; return;
+    $("panel").hidden = true; $("kpis").innerHTML = ""; $("vacio").hidden = false;
+    $("resumen").textContent = "0 eventos con estos filtros"; return;
   }
   $("vacio").hidden = true; $("panel").hidden = false;
-  $("resumen").innerHTML = `<b>Mostrando ${num(d.length)} eventos</b> · ${f.fuente} · ${f.desde} → ${f.hasta} · M ${f.mmin}–${f.mmax} · zona: ${f.zona}`;
+  $("resumen").textContent = `${num(d.length)} de ${num(filasFuente(f.fuente).length)} eventos`;
   pintarKpis(kpis(d, f));
   try {
     graficoMapa(d); graficoLinea(d); graficoPais(d); graficoMag(d); graficoProf(d);
+    requestAnimationFrame(() => document.querySelectorAll(".graf>div").forEach(el => Plotly.Plots.resize(el)));
   } catch (e) {
     console.error("Error al pintar los gráficos", e);
     $("resumen").textContent = "Error al pintar los gráficos: " + e.message;
   }
 }
 iniciar();
+let _t = null;   // al cambiar el tamaño de la ventana se repinta (el nº de barras del ranking depende de la altura)
+window.addEventListener("resize", () => { clearTimeout(_t); _t = setTimeout(() => { if (R.length) pintar(); }, 250); });
 </script>
 </body>
 </html>
