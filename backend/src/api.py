@@ -21,6 +21,10 @@ logging.basicConfig(
 )
 log = logging.getLogger("api")
 
+# Año 2025 completo en UTC, intervalo [inicio, fin) en milisegundos epoch
+INICIO_2025_MS = int(datetime(2025, 1, 1, tzinfo=timezone.utc).timestamp() * 1000)
+FIN_2025_MS = int(datetime(2026, 1, 1, tzinfo=timezone.utc).timestamp() * 1000)
+
 
 @asynccontextmanager
 async def vida(app: FastAPI):
@@ -348,18 +352,50 @@ async def estadisticas(
             )
 
             # 6. Comparación con la media histórica de 2025 para mag >= 4.0
-            cond_24h_m4 = ["mode = 'live'", f"time_ms >= {ahora_ms - 86400000}", "mag >= 4.0"]
-            if country_id and country_id.upper() not in ("NULL", "SIN_PAIS"):
-                cond_24h_m4.append(f"country_id = '{country_id.upper()}'")
+            # La media diaria se calcula sobre el histórico cargado: eventos 2025 (M>=4.0) / 365.
+            # El filtro de país se parametriza (sin concatenar valores en el SQL).
+            c_up = country_id.strip().upper() if country_id else None
+            sin_pais_filtro = c_up in ("NULL", "SIN_PAIS", "NONE")
+            args_pais = [c_up] if c_up and not sin_pais_filtro else []
+
+            def filtro_pais(pos: int) -> str:
+                if sin_pais_filtro:
+                    return " AND country_id IS NULL"
+                return f" AND country_id = ${pos}" if args_pais else ""
+
             reciente_m4 = await conn.fetchval(
-                f"SELECT count(*) FROM eventos_actuales WHERE {' AND '.join(cond_24h_m4)}"
+                f"""
+                SELECT count(*) FROM eventos_actuales
+                WHERE mode = 'live' AND time_ms >= $1 AND mag >= 4.0{filtro_pais(2)}
+                """,
+                ahora_ms - 86_400_000,
+                *args_pais,
             )
 
-            media_historica_diaria_m4 = 38.35
-            nota_comparativa = (
-                "Referencia global 2025: ~14.000 terremotos mag>=4.0 anuales distribuidos en 365 días (media ~38,35/día). "
-                "Los datos de las últimas 24h pueden estar aún incompletos debido a retrasos de reporte en estaciones lejanas."
+            hist = await conn.fetchrow(
+                f"""
+                SELECT count(*) AS total,
+                       ROUND(count(*)::numeric / 365, 2) AS media_diaria
+                FROM eventos_actuales
+                WHERE mode = 'historico_2025'
+                  AND time_ms >= $1 AND time_ms < $2
+                  AND mag >= 4.0{filtro_pais(3)}
+                """,
+                INICIO_2025_MS,
+                FIN_2025_MS,
+                *args_pais,
             )
+            total_2025 = hist["total"] or 0
+            media_historica_diaria_m4 = float(hist["media_diaria"] or 0)
+            if total_2025 > 0:
+                nota_comparativa = (
+                    f"Media diaria 2025 = {total_2025} eventos con M>=4.0 / 365 días. "
+                    "Las últimas 24h pueden estar incompletas por el retraso de reporte de estaciones lejanas."
+                )
+            else:
+                nota_comparativa = (
+                    "Histórico 2025 no cargado: ejecuta src.ingestion.download_2025 para poder comparar."
+                )
 
     except Exception as exc:
         log.exception("Error al calcular estadísticas")
@@ -417,6 +453,7 @@ async def estadisticas(
         "comparacion_historica_m4": {
             "ultimas_24h_con_mag_gte_4": reciente_m4 or 0,
             "media_diaria_historica_2025": media_historica_diaria_m4,
+            "total_eventos_2025": total_2025,
             "diferencia_pct": round(((reciente_m4 - media_historica_diaria_m4) / media_historica_diaria_m4) * 100, 1) if media_historica_diaria_m4 else 0,
             "nota": nota_comparativa,
         },

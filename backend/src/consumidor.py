@@ -11,6 +11,8 @@ from pathlib import Path
 
 import asyncpg
 from aiokafka import AIOKafkaConsumer
+from aiokafka.admin import AIOKafkaAdminClient, NewTopic
+from aiokafka.errors import TopicAlreadyExistsError
 
 from src.config import ajustes, esperar
 from src.geografia import CatalogoGeografico
@@ -262,6 +264,30 @@ async def registrar_log_transformacion(pool: asyncpg.Pool, lote_size: int, stats
         )
 
 
+async def asegurar_topics(topics: list[str]) -> None:
+    """Crea los tópicos si faltan (la creación automática está desactivada en Kafka)."""
+    admin = AIOKafkaAdminClient(bootstrap_servers=ajustes.kafka_servers)
+    await admin.start()
+    try:
+        for nombre in topics:
+            try:
+                await admin.create_topics(
+                    [
+                        NewTopic(
+                            name=nombre,
+                            num_partitions=1,
+                            replication_factor=1,
+                            topic_configs={"retention.ms": str(ajustes.kafka_retention_ms)},
+                        )
+                    ]
+                )
+                log.info("Topic %s creado", nombre)
+            except TopicAlreadyExistsError:
+                pass
+    finally:
+        await admin.close()
+
+
 async def main() -> None:
     LISTO.unlink(missing_ok=True)
 
@@ -274,8 +300,10 @@ async def main() -> None:
     pool: asyncpg.Pool = await esperar("PostgreSQL", crear_pool)
     await esperar("Esquema PostgreSQL", lambda: inicializar_tablas_consumidor(pool))
 
-    # Consumidor de Kafka con confirmación manual (enable_auto_commit=False)
     topics = [ajustes.kafka_topic, "terremotos.replay"]
+    await esperar("Tópicos Kafka", lambda: asegurar_topics(topics))
+
+    # Consumidor de Kafka con confirmación manual (enable_auto_commit=False)
     consumidor = AIOKafkaConsumer(
         *topics,
         bootstrap_servers=ajustes.kafka_servers,

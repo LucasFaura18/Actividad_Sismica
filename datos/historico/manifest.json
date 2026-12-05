@@ -1,0 +1,66 @@
+{
+  "descripcion": "Histórico USGS 2025 · mundial · M>=4.0 · earthquake",
+  "total_eventos_unicos": 18302,
+  "meses": [
+    {
+      "mes": "2025-01",
+      "eventos": 1413,
+      "cache": true
+    },
+    {
+      "mes": "2025-02",
+      "eventos": 1394,
+      "cache": true
+    },
+    {
+      "mes": "2025-03",
+      "eventos": 1178,
+      "cache": true
+    },
+    {
+      "mes": "2025-04",
+      "eventos": 1316,
+      "cache": true
+    },
+    {
+      "mes": "2025-05",
+      "eventos": 1228,
+      "cache": true
+    },
+    {
+      "mes": "2025-06",
+      "eventos": 1156,
+      "cache": true
+    },
+    {
+      "mes": "2025-07",
+      "eventos": 2684,
+      "cache": true
+    },
+    {
+      "mes": "2025-08",
+      "eventos": 2222,
+      "cache": true
+    },
+    {
+      "mes": "2025-09",
+      "eventos": 1604,
+      "cache": true
+    },
+    {
+      "mes": "2025-10",
+      "eventos": 1509,
+      "cache": true
+    },
+    {
+      "mes": "2025-11",
+      "eventos": 1321,
+      "cache": true
+    },
+    {
+      "mes": "2025-12",
+      "eventos": 1277,
+      "cache": true
+    }
+  ]
+}

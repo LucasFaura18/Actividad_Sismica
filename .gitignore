@@ -27,3 +27,6 @@ Thumbs.db
 .vscode/
 ngrok.exe
 ngrok
+
+# Claude
+CLAUDE.md

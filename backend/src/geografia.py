@@ -43,8 +43,9 @@ class CatalogoGeografico:
     def buscar(self, lon: float, lat: float) -> dict:
         punto = Point(lon, lat)
 
-        # Consultar candidatos en el árbol espacial
-        indices = self._tree.query(punto, predicate="contains")
+        # En Shapely 2 el predicado se evalúa como predicado(punto, polígono):
+        # el punto debe estar DENTRO ("within") del polígono, no "contains".
+        indices = self._tree.query(punto, predicate="within")
         if len(indices) == 0:
             return {
                 "country_id": None,
