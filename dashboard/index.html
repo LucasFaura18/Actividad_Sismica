@@ -38,7 +38,7 @@
   .contenido{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:14px;min-height:0}
   .col{display:grid;gap:8px;min-height:0}
   .izq{grid-template-rows:minmax(0,1.7fr) minmax(0,1fr)}
-  .der{grid-template-rows:minmax(0,1.25fr) minmax(0,1fr) minmax(0,1fr)}
+  .der{grid-template-rows:minmax(0,1fr) minmax(0,1.4fr) minmax(0,.9fr)}
   .panel{display:flex;flex-direction:column;min-height:0;min-width:0}
   .panel h2{margin:0 0 2px;font-size:12.5px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .panel h2 small{font-weight:400;color:var(--sub);margin-left:6px;font-size:11px}
@@ -46,6 +46,16 @@
   .graf>div{position:absolute;inset:0}
   .vacio{display:flex;align-items:center;justify-content:center;color:var(--sub);font-size:16px;text-align:center}
   [hidden]{display:none!important}
+
+  #pais .nsewdrag{cursor:pointer!important}
+  .lista{overflow-y:auto;display:flex;flex-direction:column;gap:2px;padding-right:4px}
+  .it{display:flex;align-items:center;gap:10px;width:100%;text-align:left;border:0;border-left:3px solid transparent;border-radius:4px;background:#fff;padding:4px 6px;font:inherit;color:var(--txt);cursor:pointer}
+  .it:hover{background:#f7fafc}
+  .it.sel{background:#edf2f7;border-left-color:#1a202c}
+  .it .mg{flex:none;width:38px;height:38px;border-radius:50%;display:flex;align-items:center;justify-content:center;font:700 14px system-ui,sans-serif;color:#fff}
+  .it .tx{min-width:0;display:flex;flex-direction:column}
+  .it .tx b{font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .it .tx small{color:var(--sub);font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 
   /* pantallas estrechas: se apila y permite scroll */
   @media(max-width:1000px){
@@ -81,8 +91,8 @@
       <section class="panel"><h2>¿Cuándo?<small id="linea-sub"></small></h2><div class="graf"><div id="linea"></div></div></section>
     </div>
     <div class="col der">
-      <section class="panel"><h2>Países / zonas con más sismos<small>«Sin país asignado» = mar</small></h2><div class="graf"><div id="pais"></div></div></section>
-      <section class="panel"><h2>Distribución de magnitud<small>eventos por tramo de 0,2</small></h2><div class="graf"><div id="hmag"></div></div></section>
+      <section class="panel"><h2>Países / zonas con más sismos<small id="pais-sub"></small></h2><div class="graf"><div id="pais"></div></div></section>
+      <section class="panel"><h2>Mayores terremotos<small>los 10 de mayor magnitud · clic para verlo en el mapa</small></h2><div class="graf"><div id="lista" class="lista"></div></div></section>
       <section class="panel"><h2>Distribución de profundidad<small>eventos por tramo de 25 km</small></h2><div class="graf"><div id="hprof"></div></div></section>
     </div>
   </div>
@@ -107,6 +117,11 @@ const fechaTxt = t => new Date(t).toISOString().slice(0, 16).replace("T", " ") +
 let D = null;      // datos crudos
 let R = [];        // filas
 let BASE = [];     // filas del histórico 2025
+let SEL = null;    // terremoto seleccionado en la lista (se resalta en el mapa)
+let ULTIMO = [];   // eventos del último filtro (para repintar solo el mapa/lista al seleccionar)
+let TOP = [];      // los 10 mayores terremotos mostrados en la lista
+const esc = t => String(t).replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
+const tamano = r => Math.min(Math.max(((r.mag ?? 3) - 2.5) * 3.2 + 3, 3), 32);
 
 function claseProf(p) { return p === null ? 3 : p < 70 ? 0 : p < 300 ? 1 : 2; }
 
@@ -137,7 +152,7 @@ async function iniciar() {
   ["f-desde", "f-hasta", "f-mmin", "f-mmax", "f-nd", "f-zona"].forEach(id => $(id).addEventListener("change", pintar));
   $("f-reset").addEventListener("click", () => {
     $("f-fuente").value = "Histórico 2025"; $("f-mmin").value = 0; $("f-mmax").value = 10;
-    $("f-nd").checked = true; $("f-zona").value = "Todas"; ajustarFechas(); pintar();
+    $("f-nd").checked = true; $("f-zona").value = "Todas"; SEL = null; ajustarFechas(); pintar();
   });
   pintar();
 }
@@ -251,21 +266,30 @@ const baseLayout = () => ({font: FONT, paper_bgcolor: "#fff", plot_bgcolor: "#ff
 
 function graficoMapa(d) {
   const trazas = [];
+  if (SEL) {   // halo oscuro + etiqueta bajo los puntos normales: el punto queda "enmarcado"
+    trazas.push({
+      type: "scattermap", mode: "markers+text", lat: [SEL.lat], lon: [SEL.lon], showlegend: false, hoverinfo: "skip",
+      marker: {size: tamano(SEL) + 18, color: "#1a202c", opacity: 0.9},
+      text: ["M " + (SEL.mag === null ? "ND" : SEL.mag.toFixed(1)) + " · " + SEL.lugar], textposition: "top center",
+      textfont: {size: 12, color: "#1a202c"},
+    });
+  }
   CLASES.forEach((nombre, c) => {
     const s = d.filter(r => r.clase === c);
     if (!s.length) return;
     trazas.push({
       type: "scattermap", mode: "markers", name: nombre, lat: s.map(r => r.lat), lon: s.map(r => r.lon),
-      marker: {size: s.map(r => Math.min(Math.max(((r.mag ?? 3) - 2.5) * 3.2 + 3, 3), 32)), color: COL_CLASE[c], opacity: 0.65},
+      marker: {size: s.map(tamano), color: COL_CLASE[c], opacity: 0.65},
       customdata: s.map(r => [r.lugar, fechaTxt(r.t), r.mag === null ? "ND" : r.mag.toFixed(1), profTxt(r), r.pais]),
       hovertemplate: "<b>%{customdata[0]}</b><br>%{customdata[1]}<br>Magnitud: M %{customdata[2]}<br>Profundidad: %{customdata[3]} km<br>%{customdata[4]}<extra></extra>",
     });
   });
   const lats = d.map(r => r.lat), lons = d.map(r => r.lon);
   const rng = a => Math.max(...a) - Math.min(...a);
-  const zoom = Math.min(Math.max(Math.log2(360 / Math.max(rng(lons), rng(lats) * 1.8, 4)) + 0.4, 0.9), 7);
-  const med = a => { const s = [...a].sort((x, y) => x - y); return s[Math.floor(s.length / 2)]; };
-  const centro = zoom > 2 ? {lat: med(lats), lon: med(lons)} : {lat: 15, lon: 0};
+  const med = a => { const x = [...a].sort((p, q) => p - q); return x[Math.floor(x.length / 2)]; };
+  let zoom = Math.min(Math.max(Math.log2(360 / Math.max(rng(lons), rng(lats) * 1.8, 4)) + 0.4, 0.9), 7);
+  let centro = zoom > 2 ? {lat: med(lats), lon: med(lons)} : {lat: 15, lon: 0};
+  if (SEL) { centro = {lat: SEL.lat, lon: SEL.lon}; zoom = Math.max(zoom, 4.5); }
   Plotly.react("mapa", trazas, {
     font: FONT, margin: {l: 0, r: 0, t: 0, b: 0}, showlegend: true,
     legend: {title: {text: "Profundidad"}, x: 0.01, y: 0.02, yanchor: "bottom", bgcolor: "rgba(255,255,255,0.85)"},
@@ -311,19 +335,34 @@ function topPaises() {
   return Math.max(4, Math.min(10, Math.floor((h - 36) / 21)));
 }
 
-function graficoPais(d) {
-  const g = agrupar(d, r => r.pais);
+let _enganchado = false;
+function graficoPais(dRank) {
+  // El ranking ignora el filtro de zona (así se ve el contexto) y solo cuenta eventos con país asignado.
+  const conPais = dRank.filter(r => r.pais !== SIN_PAIS);
+  $("pais-sub").textContent = `sin contar ${num(dRank.length - conPais.length)} eventos en el mar · clic para filtrar`;
+  const g = agrupar(conPais, r => r.pais);
   const filas = [...g.entries()].map(([p, arr]) => ({p, n: arr.length, m: mayor(arr)}))
     .sort((a, b) => b.n - a.n).slice(0, topPaises()).reverse();
+  const zona = $("f-zona").value, hay = filas.some(f => f.p === zona);
   Plotly.react("pais", [{
     type: "bar", orientation: "h", x: filas.map(f => f.n), y: filas.map(f => f.p),
     text: filas.map(f => num(f.n)), textposition: "outside", cliponaxis: false,
-    marker: {color: filas.map(f => f.p === SIN_PAIS ? COL.gris : COL.neu)},
+    marker: {color: filas.map(f => hay && f.p !== zona ? "#cbd5e0" : COL.neu)},   // con selección, el resto se atenúa
     customdata: filas.map(f => [magTxt(f.m), f.m ? f.m.lugar : "—", f.m ? fechaTxt(f.m.t) : "—", profTxt(f.m)]),
-    hovertemplate: "<b>%{y}</b>: %{x:,} eventos<br>Mayor: M %{customdata[0]} · %{customdata[1]}<br>%{customdata[2]} · prof. %{customdata[3]} km<extra></extra>",
+    hovertemplate: "<b>%{y}</b>: %{x:,} eventos<br>Mayor: M %{customdata[0]} · %{customdata[1]}<br>%{customdata[2]} · prof. %{customdata[3]} km<br><i>clic para filtrar por este país</i><extra></extra>",
   }], {...baseLayout(), margin: {l: 104, r: 40, t: 4, b: 30},
-       xaxis: {title: {text: "Nº de eventos", standoff: 2}, range: [0, Math.max(...filas.map(f => f.n)) * 1.2], gridcolor: "#edf2f7"},
+       xaxis: {title: {text: "Nº de eventos", standoff: 2}, range: [0, (filas.length ? Math.max(...filas.map(f => f.n)) : 1) * 1.2], gridcolor: "#edf2f7"},
        yaxis: {automargin: true}}, CFG);
+  if (!_enganchado) {   // un único manejador de clic: filtra por el país pulsado (otro clic lo quita)
+    _enganchado = true;
+    $("pais").on("plotly_click", ev => {
+      const p = ev.points && ev.points[0];
+      if (!p) return;
+      $("f-zona").value = $("f-zona").value === p.y ? "Todas" : p.y;
+      SEL = null;
+      pintar();
+    });
+  }
 }
 
 function histograma(d, campo, paso, tope) {
@@ -342,21 +381,22 @@ function histograma(d, campo, paso, tope) {
   });
 }
 
-function graficoMag(d) {
-  const h = histograma(d, "mag", 0.2);
-  const n6 = d.filter(r => r.mag !== null && r.mag >= 6).length;
-  const mags = d.filter(r => r.mag !== null).map(r => r.mag);
-  Plotly.react("hmag", [{
-    type: "bar", x: h.map(b => b.centro), y: h.map(b => b.n), width: 0.19, marker: {color: COL.neu},
-    customdata: h.map(b => b.cd),
-    hovertemplate: "Magnitud %{customdata[0]}–%{customdata[1]}: <b>%{y:,} eventos</b><br>Mayor del tramo: M %{customdata[2]} · %{customdata[3]}<br>%{customdata[4]} · prof. %{customdata[5]} km<extra></extra>",
-  }], {...baseLayout(), bargap: 0.03,
-       xaxis: {title: {text: "Magnitud", standoff: 2}, range: mags.length ? [Math.floor(Math.min(...mags)) - 0.4, Math.max(Math.max(...mags), 6.5) + 0.6] : undefined},
-       yaxis: {title: "Nº de eventos", rangemode: "tozero", gridcolor: "#edf2f7"},
-       shapes: [{type: "line", x0: 6, x1: 6, yref: "paper", y0: 0, y1: 1, line: {color: COL.sup, dash: "dash"}}],
-       annotations: [{x: 6, xanchor: "left", yref: "paper", y: 1, yanchor: "top", showarrow: false, xshift: 4,
-                      text: `umbral M6 · ${num(n6)} eventos`, font: {color: COL.sup}, align: "left"}]}, CFG);
+function pintarLista(d) {
+  TOP = d.filter(r => r.mag !== null).sort((a, b) => b.mag - a.mag || a.t - b.t).slice(0, 10);
+  $("lista").innerHTML = TOP.length ? TOP.map((r, i) =>
+    `<button class="it${r === SEL ? " sel" : ""}" data-i="${i}" title="Ver en el mapa">
+       <span class="mg" style="background:${COL_CLASE[r.clase]};color:${r.clase === 1 ? "#1a202c" : "#fff"}">${r.mag.toFixed(1)}</span>
+       <span class="tx"><b>${esc(r.lugar)}</b><small>${r.dia} · ${profTxt(r)} km · ${r.pais === SIN_PAIS ? "en el mar" : esc(r.pais)}</small></span></button>`).join("")
+    : '<div class="vacio">Sin magnitudes disponibles</div>';
 }
+$("lista").addEventListener("click", e => {   // clic en un terremoto: se resalta en el mapa (otro clic lo quita)
+  const b = e.target.closest(".it");
+  if (!b) return;
+  const r = TOP[Number(b.dataset.i)];
+  SEL = SEL === r ? null : r;
+  pintarLista(ULTIMO);
+  graficoMapa(ULTIMO);
+});
 
 function graficoProf(d) {
   const h = histograma(d, "prof", 25);
@@ -380,8 +420,11 @@ function pintar() {
   $("resumen").textContent = `${num(d.length)} de ${num(filasFuente(f.fuente).length)} eventos`;
   pintarKpis(kpis(d, f));
   try {
-    graficoMapa(d); graficoLinea(d); graficoPais(d); graficoMag(d); graficoProf(d);
-    requestAnimationFrame(() => document.querySelectorAll(".graf>div").forEach(el => Plotly.Plots.resize(el)));
+    ULTIMO = d;
+    if (SEL && !d.includes(SEL)) SEL = null;                 // la selección desaparece si ya no cumple los filtros
+    const dRank = f.zona === "Todas" ? d : filtrar({...f, zona: "Todas"});
+    pintarLista(d); graficoMapa(d); graficoLinea(d); graficoPais(dRank); graficoProf(d);
+    requestAnimationFrame(() => document.querySelectorAll(".graf>.js-plotly-plot").forEach(el => Plotly.Plots.resize(el)));
   } catch (e) {
     console.error("Error al pintar los gráficos", e);
     $("resumen").textContent = "Error al pintar los gráficos: " + e.message;
