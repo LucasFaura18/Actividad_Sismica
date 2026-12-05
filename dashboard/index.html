@@ -57,6 +57,10 @@
   .it .tx b{font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .it .tx small{color:var(--sub);font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 
+  .tabs{display:inline-flex;gap:2px;margin-right:8px;vertical-align:middle}
+  .tabs button{font:inherit;font-size:11px;padding:1px 8px;border:1px solid #cbd5e0;background:#fff;color:#4a5568;cursor:pointer;border-radius:3px}
+  .tabs button.on{background:#4a5568;color:#fff;border-color:#4a5568}
+  #f-celda{font:inherit;padding:2px 8px;border:1px solid #2b6cb0;background:#ebf4ff;color:#2b6cb0;border-radius:3px;cursor:pointer}
   /* pantallas estrechas: se apila y permite scroll */
   @media(max-width:1000px){
     html,body{overflow:auto}
@@ -72,13 +76,12 @@
 <div class="app">
   <div class="top">
     <div class="marca"><b>Observatorio sísmico</b><span id="resumen">Cargando datos…</span></div>
-    <label>Fuente<select id="f-fuente"></select></label>
     <label>Desde<input type="date" id="f-desde"></label>
     <label>Hasta<input type="date" id="f-hasta"></label>
-    <label>Mag. mín.<input type="number" id="f-mmin" min="-1" max="10" step="0.1" value="0"></label>
+    <label>Mag. mín.<input type="number" id="f-mmin" min="-1" max="10" step="0.1" value="4"></label>
     <label>Mag. máx.<input type="number" id="f-mmax" min="-1" max="10" step="0.1" value="10"></label>
-    <label class="chk"><input type="checkbox" id="f-nd" checked> Incluir ND</label>
     <label>País / zona<select id="f-zona"></select></label>
+    <button id="f-celda" type="button" hidden title="Quitar el filtro de zona">Zona ✕</button>
     <button id="f-reset" type="button">Restablecer</button>
     <span id="pie"></span>
   </div>
@@ -88,10 +91,10 @@
   <div class="contenido" id="panel">
     <div class="col izq">
       <section class="panel"><h2>¿Dónde ocurren?<small>color = profundidad del foco · tamaño = magnitud</small></h2><div class="graf"><div id="mapa"></div></div></section>
-      <section class="panel"><h2>¿Cuándo?<small id="linea-sub"></small></h2><div class="graf"><div id="linea"></div></div></section>
+      <section class="panel"><h2>¿Cuándo?<span class="tabs" id="gran"><button data-g="dia" class="on">Día</button><button data-g="sem">Semana</button><button data-g="mes">Mes</button></span><small id="linea-sub"></small></h2><div class="graf"><div id="linea"></div></div></section>
     </div>
     <div class="col der">
-      <section class="panel"><h2>Países / zonas con más sismos<small id="pais-sub"></small></h2><div class="graf"><div id="pais"></div></div></section>
+      <section class="panel"><h2><span class="tabs" id="tabs-rank"><button data-t="pais" class="on">Países</button><button data-t="zona">Zonas</button></span><small id="pais-sub"></small></h2><div class="graf"><div id="pais"></div></div></section>
       <section class="panel"><h2>Mayores terremotos<small>los 10 de mayor magnitud · clic para verlo en el mapa</small></h2><div class="graf"><div id="lista" class="lista"></div></div></section>
       <section class="panel"><h2>Distribución de profundidad<small>eventos por tramo de 25 km</small></h2><div class="graf"><div id="hprof"></div></div></section>
     </div>
@@ -120,6 +123,16 @@ let BASE = [];     // filas del histórico 2025
 let SEL = null;    // terremoto seleccionado en la lista (se resalta en el mapa)
 let ULTIMO = [];   // eventos del último filtro (para repintar solo el mapa/lista al seleccionar)
 let TOP = [];      // los 10 mayores terremotos mostrados en la lista
+let GRAN = "dia";  // granularidad de la línea temporal: dia | sem | mes
+let TAB = "pais";  // pestaña del ranking: pais | zona
+let CELDA = null;  // celda geográfica (8°×8°) seleccionada en el ranking de zonas
+let ZLAB = new Map();   // celda -> región más frecuente según `place`
+let COBERT = [];   // intervalos [ini, fin) en ms con datos de cada fuente (fuera de ellos no hay medición)
+const PASO_CELDA = 8;
+const celdaDe = (lat, lon) => Math.floor((lat + 90) / PASO_CELDA) + "," + Math.floor((lon + 180) / PASO_CELDA);
+const regionDe = lugar => { const i = lugar.lastIndexOf(", "); return (i >= 0 ? lugar.slice(i + 2) : lugar).trim(); };
+const mediana = a => { if (!a.length) return NaN; const x = [...a].sort((p, q) => p - q), m = x.length >> 1; return x.length % 2 ? x[m] : (x[m - 1] + x[m]) / 2; };
+function lunes(d) { const dt = new Date(d + "T00:00:00Z"); dt.setUTCDate(dt.getUTCDate() - (dt.getUTCDay() + 6) % 7); return dt.toISOString().slice(0, 10); }
 const esc = t => String(t).replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
 const tamano = r => Math.min(Math.max(((r.mag ?? 3) - 2.5) * 3.2 + 3, 3), 32);
 
@@ -137,41 +150,54 @@ async function iniciar() {
   R = D.t.map((t, i) => ({
     t, mag: D.mag[i], prof: D.prof[i], lat: D.lat[i], lon: D.lon[i], pais: D.paises[D.pais[i]],
     fuente: D.fuentes[D.fuente[i]], lugar: D.lugar[i], dia: dia(t), clase: claseProf(D.prof[i]),
+    celda: celdaDe(D.lat[i], D.lon[i]),
   }));
   BASE = R.filter(r => r.fuente === "Histórico 2025");
 
-  $("f-fuente").innerHTML = [...D.fuentes, "Ambas"].map(f => `<option>${f}</option>`).join("");
+  // región representativa de cada celda: la más repetida en el texto `place`
+  const frec = new Map();
+  for (const r of R) {
+    const m = frec.get(r.celda) || frec.set(r.celda, new Map()).get(r.celda), k = regionDe(r.lugar);
+    m.set(k, (m.get(k) || 0) + 1);
+  }
+  frec.forEach((m, c) => ZLAB.set(c, [...m.entries()].sort((a, b) => b[1] - a[1])[0][0]));
+  // cobertura temporal de cada fuente (para no dibujar ceros donde no hay datos)
+  COBERT = D.fuentes.map(n => { const fs = R.filter(r => r.fuente === n); return fs.length ? [Date.parse(fs[0].dia), Date.parse(fs[fs.length - 1].dia) + 864e5] : null; }).filter(Boolean);
+
   const conteo = {}; R.forEach(r => conteo[r.pais] = (conteo[r.pais] || 0) + 1);
   const zonas = Object.keys(conteo).filter(p => p !== SIN_PAIS).sort((a, b) => conteo[b] - conteo[a]);
   $("f-zona").innerHTML = ["Todas", SIN_PAIS, ...zonas].map(z => `<option>${z}</option>`).join("");
   $("pie").textContent = `Fuente: USGS · datos del ${D.generado.slice(0, 10)}`;
 
-  $("f-fuente").value = "Histórico 2025";
   ajustarFechas();
-  $("f-fuente").addEventListener("change", () => { ajustarFechas(); pintar(); });
-  ["f-desde", "f-hasta", "f-mmin", "f-mmax", "f-nd", "f-zona"].forEach(id => $(id).addEventListener("change", pintar));
+  ["f-desde", "f-hasta", "f-mmin", "f-mmax", "f-zona"].forEach(id => $(id).addEventListener("change", pintar));
   $("f-reset").addEventListener("click", () => {
-    $("f-fuente").value = "Histórico 2025"; $("f-mmin").value = 0; $("f-mmax").value = 10;
-    $("f-nd").checked = true; $("f-zona").value = "Todas"; SEL = null; ajustarFechas(); pintar();
+    $("f-mmin").value = 4; $("f-mmax").value = 10; $("f-zona").value = "Todas";
+    SEL = null; CELDA = null; GRAN = "dia"; TAB = "pais"; marcarTabs(); ajustarFechas(); pintar();
   });
+  $("f-celda").addEventListener("click", () => { CELDA = null; pintar(); });
+  $("gran").addEventListener("click", e => { const b = e.target.closest("button"); if (b) { GRAN = b.dataset.g; marcarTabs(); graficoLinea(ULTIMO); } });
+  $("tabs-rank").addEventListener("click", e => { const b = e.target.closest("button"); if (b) { TAB = b.dataset.t; marcarTabs(); pintar(); } });
   pintar();
 }
-
-function filasFuente(f) { return f === "Ambas" ? R : R.filter(r => r.fuente === f); }
-function ajustarFechas() {
-  const fs = filasFuente($("f-fuente").value);
-  $("f-desde").value = fs[0].dia; $("f-hasta").value = fs[fs.length - 1].dia;
+function marcarTabs() {
+  document.querySelectorAll("#gran button").forEach(b => b.classList.toggle("on", b.dataset.g === GRAN));
+  document.querySelectorAll("#tabs-rank button").forEach(b => b.classList.toggle("on", b.dataset.t === TAB));
 }
+// Sin selector de fuente: se usan siempre ambas (histórico 2025 + live) y el periodo abarca todo el rango
+function ajustarFechas() { $("f-desde").value = R[0].dia; $("f-hasta").value = R[R.length - 1].dia; }
 
 function leerFiltros() {
-  return {fuente: $("f-fuente").value, desde: $("f-desde").value, hasta: $("f-hasta").value,
+  return {desde: $("f-desde").value, hasta: $("f-hasta").value,
           mmin: parseFloat($("f-mmin").value), mmax: parseFloat($("f-mmax").value),
-          nd: $("f-nd").checked, zona: $("f-zona").value};
+          nd: true, zona: $("f-zona").value, celda: CELDA};
 }
+// Los eventos sin magnitud (ND) se conservan siempre: nunca se descartan ni se rellenan con 0
 const cumpleMag = (r, f) => r.mag === null ? f.nd : (r.mag >= f.mmin && r.mag <= f.mmax);
 const cumpleZona = (r, f) => f.zona === "Todas" || r.pais === f.zona;
+const cumpleCelda = (r, f) => f.celda === null || r.celda === f.celda;
 function filtrar(f) {
-  return filasFuente(f.fuente).filter(r => r.dia >= f.desde && r.dia <= f.hasta && cumpleMag(r, f) && cumpleZona(r, f));
+  return R.filter(r => r.dia >= f.desde && r.dia <= f.hasta && cumpleMag(r, f) && cumpleZona(r, f) && cumpleCelda(r, f));
 }
 
 // ---------- utilidades de agregación ----------
@@ -200,26 +226,19 @@ const media = a => a.length ? a.reduce((s, v) => s + v, 0) / a.length : NaN;
 
 // Días con datos dentro del periodo: suma de lo que cubre cada fuente seleccionada.
 // Evita esperar eventos en los meses sin datos cuando se eligen ambas fuentes.
-function diasCubiertos(f, d) {
-  const fuentes = f.fuente === "Ambas" ? D.fuentes : [f.fuente];
+function diasCubiertos(f) {
+  const a = Date.parse(f.desde), b = Date.parse(f.hasta) + 864e5;
   let total = 0;
-  for (const nombre of fuentes) {
-    if (nombre === "Live (reciente)") {            // feed móvil de ~24 h: se usa su ventana real
-      const l = d.filter(r => r.fuente === nombre);
-      if (l.length) total += Math.max((l[l.length - 1].t - l[0].t) / 864e5, 1);
-      continue;
-    }
-    const fs = R.filter(r => r.fuente === nombre);
-    const ini = Math.max(Date.parse(f.desde), Date.parse(fs[0].dia));
-    const fin = Math.min(Date.parse(f.hasta), Date.parse(fs[fs.length - 1].dia));
-    if (fin >= ini) total += Math.round((fin - ini) / 864e5) + 1;
+  for (const [ini, fin] of COBERT) {
+    const x = Math.max(a, ini), y = Math.min(b, fin);
+    if (y > x) total += (y - x) / 864e5;
   }
   return Math.max(total, 1);
 }
 
 function kpis(d, f) {
-  const ref = BASE.filter(r => cumpleMag(r, f) && cumpleZona(r, f));
-  const dias = diasCubiertos(f, d);
+  const ref = BASE.filter(r => cumpleMag(r, f) && cumpleZona(r, f) && cumpleCelda(r, f));
+  const dias = diasCubiertos(f);
   const tasa = ref.length / DIAS_2025;
   const d4 = d.filter(r => r.mag !== null && r.mag >= 4);
   let [tN, cN] = delta(d4.length, tasa * dias);
@@ -237,22 +256,23 @@ function kpis(d, f) {
   const esp6 = ref.filter(r => r.mag !== null && r.mag >= 6).length / DIAS_2025 * dias;
   const [t6, c6] = delta(m6, esp6);
 
-  const pm = media(d.filter(r => r.prof !== null).map(r => r.prof));
-  const pc = media(d4.filter(r => r.prof !== null).map(r => r.prof));
-  const pr = media(ref.filter(r => r.prof !== null).map(r => r.prof));
+  // Mediana (no media): la distribución es muy asimétrica (pocos focos profundos arrastran la media)
+  const pm = mediana(d.filter(r => r.prof !== null).map(r => r.prof));
+  const pc = mediana(d4.filter(r => r.prof !== null).map(r => r.prof));
+  const pr = mediana(ref.filter(r => r.prof !== null).map(r => r.prof));
   let vP = "ND", tP = "sin profundidades en el filtro";
   if (!isNaN(pm)) {
-    vP = Math.round(pm) + " km";
+    vP = num(pm, 1) + " km";
     const dif = pc - pr;
     tP = isNaN(dif) ? "sin referencia en 2025"
-      : Math.abs(dif) < 0.5 ? `● en la media 2025 (${Math.round(pr)} km)`
-      : `${dif > 0 ? "▲" : "▼"} ${dif > 0 ? "+" : ""}${Math.round(dif)} km vs. media 2025 (${Math.round(pr)} km${d4.length !== d.length ? ", ambas M ≥ 4.0" : ""})`;
+      : Math.abs(dif) < 0.5 ? `● en la mediana 2025 (${num(pr, 1)} km)`
+      : `${dif > 0 ? "▲" : "▼"} ${dif > 0 ? "+" : ""}${num(dif, 1)} km vs. mediana 2025 (${num(pr, 1)} km${d4.length !== d.length ? ", ambas M ≥ 4.0" : ""})`;
   }
   return [
     {t: "Eventos en el periodo", v: num(d.length), c: tN + nota, col: cN},
     {t: "Magnitud máxima", v: vMag, c: tMag, col: cMag},
     {t: "Eventos M ≥ 6.0", v: num(m6), c: t6, col: c6},
-    {t: "Profundidad media", v: vP, c: tP, col: COL.neu},
+    {t: "Profundidad mediana", v: vP, c: tP, col: COL.neu},
   ];
 }
 function pintarKpis(ks) {
@@ -298,35 +318,50 @@ function graficoMapa(d) {
 }
 
 function graficoLinea(d) {
-  const span = (d[d.length - 1].t - d[0].t) / 864e5 + 1;
-  const mensual = span > 120;
-  const clave = r => mensual ? r.dia.slice(0, 7) : r.dia;
+  if (!d.length) return;
+  const clave = r => GRAN === "mes" ? r.dia.slice(0, 7) : GRAN === "sem" ? lunes(r.dia) : r.dia;
+  const ini = k => Date.parse(GRAN === "mes" ? k + "-01" : k);
+  const sig = k => { const dt = new Date(ini(k));
+    if (GRAN === "mes") dt.setUTCMonth(dt.getUTCMonth() + 1); else dt.setUTCDate(dt.getUTCDate() + (GRAN === "sem" ? 7 : 1));
+    return dt.toISOString().slice(0, GRAN === "mes" ? 7 : 10); };
   const g = agrupar(d, clave);
   const claves = [...g.keys()].sort();
-  const x = [], y = [], cd = [];
-  const siguiente = k => { const dt = new Date(mensual ? k + "-01T00:00:00Z" : k + "T00:00:00Z");
-    if (mensual) dt.setUTCMonth(dt.getUTCMonth() + 1); else dt.setUTCDate(dt.getUTCDate() + 1);
-    return dt.toISOString().slice(0, mensual ? 7 : 10); };
-  for (let k = claves[0], i = 0; k <= claves[claves.length - 1] && i < 5000; k = siguiente(k), i++) {
-    const arr = g.get(k) || [];
-    const m = mayor(arr);
-    x.push(mensual ? k + "-01" : k); y.push(arr.length);
+  const x = [], y = [], y5 = [], x7 = [], y7 = [], cd = [], cd7 = [];
+  for (let k = claves[0], i = 0; k <= claves[claves.length - 1] && i < 6000; k = sig(k), i++) {
+    const a = ini(k), b = ini(sig(k));
+    // Hueco (null) si el tramo no se solapa con ninguna fuente: no hay medición, no "cero eventos"
+    const cubierto = COBERT.some(([c0, c1]) => b > c0 && a < c1);
+    const arr = g.get(k) || [], m = mayor(arr);
+    x.push(GRAN === "mes" ? k + "-01" : k);
+    y.push(cubierto ? arr.length : null);
+    y5.push(cubierto ? arr.filter(r => r.mag !== null && r.mag >= 5).length : null);
     cd.push([m ? magTxt(m) : "—", m ? m.lugar : "—", m ? profTxt(m) : "—"]);
+    const g7 = arr.filter(r => r.mag !== null && r.mag >= UMBRAL);
+    if (g7.length) { const m7 = mayor(g7); x7.push(x[x.length - 1]); y7.push(y[y.length - 1]); cd7.push([magTxt(m7), m7.lugar, fechaTxt(m7.t)]); }
   }
-  const unidad = mensual ? "mes" : "día";
-  $("linea-sub").textContent = `Eventos por ${unidad}`;
-  const pico = y.indexOf(Math.max(...y)), mediaY = media(y);
-  Plotly.react("linea", [{
-    type: "scatter", mode: "lines+markers", x, y, customdata: cd, line: {color: COL.neu, width: 2.5}, marker: {size: 6},
-    hovertemplate: "%{x}<br><b>%{y:,} eventos</b><br>Mayor: M %{customdata[0]} · %{customdata[1]}<br>Profundidad: %{customdata[2]} km<extra></extra>",
-  }], {
+  const unidad = {dia: "día", sem: "semana", mes: "mes"}[GRAN];
+  $("linea-sub").textContent = `Eventos por ${unidad} · ámbar = M ≥ 5 · ◆ = M ≥ 7`;
+  const vals = y.filter(v => v !== null), mediaY = media(vals), pico = y.indexOf(Math.max(...vals));
+  const trazas = [
+    {type: "scatter", mode: GRAN === "dia" ? "lines" : "lines+markers", x, y, customdata: cd, connectgaps: false,
+     line: {color: COL.neu, width: 2}, marker: {size: 5},
+     hovertemplate: "%{x}<br><b>%{y:,} eventos</b><br>Mayor: M %{customdata[0]} · %{customdata[1]}<br>Profundidad: %{customdata[2]} km<extra></extra>"},
+    {type: "scatter", mode: "lines", x, y: y5, connectgaps: false, line: {color: COL.int, width: 2},
+     hovertemplate: "%{x}<br><b>%{y:,} eventos M ≥ 5</b><extra></extra>"},
+  ];
+  if (x7.length) trazas.push({type: "scatter", mode: "markers", x: x7, y: y7, customdata: cd7,
+    marker: {symbol: "diamond", size: 11, color: COL.sup, line: {color: "#fff", width: 1}},
+    hovertemplate: "<b>M ≥ 7 · M %{customdata[0]}</b><br>%{customdata[1]}<br>%{customdata[2]}<extra></extra>"});
+  Plotly.react("linea", trazas, {
     ...baseLayout(), margin: {l: 48, r: 14, t: 22, b: 26},
-    yaxis: {title: "Nº de eventos", rangemode: "tozero", gridcolor: "#edf2f7", tickformat: ","}, xaxis: {gridcolor: "#fff", tickformat: mensual ? "%Y-%m" : "%d %b"},
-    annotations: [{x: x[pico], y: y[pico], text: `<b>Pico: ${num(y[pico])}</b>`, showarrow: true, arrowcolor: COL.gris, ax: 0, ay: -28, font: {color: COL.sup}}],
+    yaxis: {title: "Nº de eventos", rangemode: "tozero", gridcolor: "#edf2f7", tickformat: ","},
+    xaxis: {gridcolor: "#fff", tickformat: GRAN === "mes" ? "%Y-%m" : "%d %b %y"},
+    annotations: [
+      {x: x[pico], y: y[pico], text: `<b>Pico: ${num(y[pico])}</b>`, showarrow: true, arrowcolor: COL.gris, ax: 0, ay: -26, font: {color: COL.sup}},
+      {xref: "paper", x: 1, y: mediaY, xanchor: "right", yanchor: "bottom", showarrow: false, text: `media ${num(mediaY)}/${unidad}`, font: {color: "#718096"}},
+    ],
     shapes: [{type: "line", xref: "paper", x0: 0, x1: 1, y0: mediaY, y1: mediaY, line: {color: COL.gris, dash: "dot"}}],
   }, CFG);
-  Plotly.relayout("linea", {"annotations[1]": {xref: "paper", x: 1, y: mediaY, xanchor: "right", yanchor: "top", showarrow: false,
-    text: `media ${num(mediaY)}/${unidad}`, font: {color: COL.sub || "#718096"}}});
 }
 
 // Nº de barras del ranking según la altura real del panel (evita barras ilegibles en pantallas bajas)
@@ -337,28 +372,43 @@ function topPaises() {
 
 let _enganchado = false;
 function graficoPais(dRank) {
-  // El ranking ignora el filtro de zona (así se ve el contexto) y solo cuenta eventos con país asignado.
-  const conPais = dRank.filter(r => r.pais !== SIN_PAIS);
-  $("pais-sub").textContent = `sin contar ${num(dRank.length - conPais.length)} eventos en el mar · clic para filtrar`;
-  const g = agrupar(conPais, r => r.pais);
-  const filas = [...g.entries()].map(([p, arr]) => ({p, n: arr.length, m: mayor(arr)}))
-    .sort((a, b) => b.n - a.n).slice(0, topPaises()).reverse();
-  const zona = $("f-zona").value, hay = filas.some(f => f.p === zona);
+  // El ranking ignora su propio filtro (así se ve el contexto). Pestaña Países: solo eventos con país.
+  // Pestaña Zonas: celdas de 8°×8° que SÍ incluyen el mar (el ~78 % de los eventos no tiene país).
+  const zonas = TAB === "zona";
+  let filas;
+  if (zonas) {
+    $("pais-sub").textContent = `celdas de ${PASO_CELDA}° · incluye el mar · clic para filtrar`;
+    const brutas = [...agrupar(dRank, r => r.celda).entries()].map(([c, arr]) => ({c, n: arr.length, m: mayor(arr), nom: ZLAB.get(c)}))
+      .sort((a, b) => b.n - a.n).slice(0, topPaises());
+    const rep = new Map(); brutas.forEach(f => rep.set(f.nom, (rep.get(f.nom) || 0) + 1));
+    filas = brutas.map(f => { const [i, j] = f.c.split(",").map(Number);
+      const lat = i * PASO_CELDA - 90 + PASO_CELDA / 2, lon = j * PASO_CELDA - 180 + PASO_CELDA / 2;
+      const co = `${Math.abs(lat)}°${lat < 0 ? "S" : "N"} ${Math.abs(lon)}°${lon < 0 ? "O" : "E"}`;
+      return {...f, id: f.c, p: rep.get(f.nom) > 1 ? `${f.nom} (${co})` : f.nom, co}; }).reverse();
+  } else {
+    const conPais = dRank.filter(r => r.pais !== SIN_PAIS);
+    $("pais-sub").textContent = `sin contar ${num(dRank.length - conPais.length)} eventos en el mar · clic para filtrar`;
+    filas = [...agrupar(conPais, r => r.pais).entries()].map(([p, arr]) => ({id: p, p, n: arr.length, m: mayor(arr), co: ""}))
+      .sort((a, b) => b.n - a.n).slice(0, topPaises()).reverse();
+  }
+  const sel = zonas ? CELDA : $("f-zona").value, hay = filas.some(f => f.id === sel);
   Plotly.react("pais", [{
     type: "bar", orientation: "h", x: filas.map(f => f.n), y: filas.map(f => f.p),
     text: filas.map(f => num(f.n)), textposition: "outside", cliponaxis: false,
-    marker: {color: filas.map(f => hay && f.p !== zona ? "#cbd5e0" : COL.neu)},   // con selección, el resto se atenúa
-    customdata: filas.map(f => [magTxt(f.m), f.m ? f.m.lugar : "—", f.m ? fechaTxt(f.m.t) : "—", profTxt(f.m)]),
-    hovertemplate: "<b>%{y}</b>: %{x:,} eventos<br>Mayor: M %{customdata[0]} · %{customdata[1]}<br>%{customdata[2]} · prof. %{customdata[3]} km<br><i>clic para filtrar por este país</i><extra></extra>",
-  }], {...baseLayout(), margin: {l: 104, r: 40, t: 4, b: 30},
+    marker: {color: filas.map(f => hay && f.id !== sel ? "#cbd5e0" : COL.neu)},   // con selección, el resto se atenúa
+    customdata: filas.map(f => [magTxt(f.m), f.m ? f.m.lugar : "—", f.m ? fechaTxt(f.m.t) : "—", profTxt(f.m), f.id, f.co]),
+    hovertemplate: "<b>%{y}</b>: %{x:,} eventos<br>Mayor: M %{customdata[0]} · %{customdata[1]}<br>%{customdata[2]} · prof. %{customdata[3]} km<br><i>clic para filtrar</i><extra></extra>",
+  }], {...baseLayout(), margin: {l: 120, r: 40, t: 4, b: 30},
        xaxis: {title: {text: "Nº de eventos", standoff: 2}, range: [0, (filas.length ? Math.max(...filas.map(f => f.n)) : 1) * 1.2], gridcolor: "#edf2f7"},
        yaxis: {automargin: true}}, CFG);
-  if (!_enganchado) {   // un único manejador de clic: filtra por el país pulsado (otro clic lo quita)
+  if (!_enganchado) {   // un único manejador de clic: filtra por lo pulsado (otro clic lo quita)
     _enganchado = true;
     $("pais").on("plotly_click", ev => {
       const p = ev.points && ev.points[0];
       if (!p) return;
-      $("f-zona").value = $("f-zona").value === p.y ? "Todas" : p.y;
+      const id = p.customdata[4];
+      if (TAB === "zona") CELDA = CELDA === id ? null : id;
+      else $("f-zona").value = $("f-zona").value === id ? "Todas" : id;
       SEL = null;
       pintar();
     });
@@ -417,12 +467,15 @@ function pintar() {
     $("resumen").textContent = "0 eventos con estos filtros"; return;
   }
   $("vacio").hidden = true; $("panel").hidden = false;
-  $("resumen").textContent = `${num(d.length)} de ${num(filasFuente(f.fuente).length)} eventos`;
+  $("resumen").textContent = `${num(d.length)} de ${num(R.length)} eventos`;
+  $("f-celda").hidden = CELDA === null;
+  if (CELDA !== null) $("f-celda").textContent = `Zona: ${ZLAB.get(CELDA)} ✕`;
   pintarKpis(kpis(d, f));
   try {
     ULTIMO = d;
     if (SEL && !d.includes(SEL)) SEL = null;                 // la selección desaparece si ya no cumple los filtros
-    const dRank = f.zona === "Todas" ? d : filtrar({...f, zona: "Todas"});
+    const dRank = TAB === "zona" ? (CELDA === null ? d : filtrar({...f, celda: null}))
+                                 : (f.zona === "Todas" ? d : filtrar({...f, zona: "Todas"}));
     pintarLista(d); graficoMapa(d); graficoLinea(d); graficoPais(dRank); graficoProf(d);
     requestAnimationFrame(() => document.querySelectorAll(".graf>.js-plotly-plot").forEach(el => Plotly.Plots.resize(el)));
   } catch (e) {
