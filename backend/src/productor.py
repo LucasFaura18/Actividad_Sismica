@@ -135,13 +135,14 @@ async def marcar_publicado(
 
 
 async def limpiar_raw(pool: asyncpg.Pool) -> None:
-    # Limpia datos raw con más de 7 días
+    # Limpia datos raw del flujo live con más de 7 días (el histórico no caduca)
     async with pool.acquire() as conn:
         eliminados = await conn.fetchval(
             """
             WITH deleted AS (
                 DELETE FROM eventos_raw
-                WHERE recibido_en < NOW() - ($1 || ' days')::interval
+                WHERE fuente = 'usgs_live'          -- el JSON del histórico 2025 se conserva
+                  AND recibido_en < NOW() - ($1 || ' days')::interval
                 RETURNING 1
             )
             SELECT COUNT(*) FROM deleted

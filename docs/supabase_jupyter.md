@@ -8,7 +8,7 @@ PostgreSQL de Docker sigue siendo el del pipeline. Supabase es una **copia de le
 4. Dependencias del cuaderno: `pip install -r notebooks/requirements.txt`.
 5. Abrir `notebooks/cuadro_mando.ipynb` en JupyterLab o VS Code y ejecutar con **Restart & Run All**.
    Genera además `notebooks/cuadro_mando_instantanea.html`: la **misma web** (`dashboard/index.html`) con los datos del cuaderno incrustados, que se abre en cualquier navegador sin servidor. Así solo hay una implementación del cuadro de mando que mantener.
-El cuaderno también lee `eventos_raw` (GeoJSON original del live, 7 días) y extrae las coordenadas con operadores JSONB en SQL, contrastándolas con las columnas normalizadas. `sincronizar_supabase.py` ya sube esa tabla (la crea si falta).
+La consulta principal del cuaderno extrae las coordenadas del **JSON original** (`eventos_raw.payload`, GeoJSON de USGS) con operadores JSONB y las contrasta con las columnas normalizadas. `eventos_raw` guarda el JSON del histórico 2025 (lo carga `download_2025.py`) y el del live de los últimos 7 días; `sincronizar_supabase.py` sube esa tabla (la crea si falta).
 
 El cuaderno se regenera con `python scripts/_generar_notebook.py` (las conclusiones están en `scripts/_conclusiones.md`).
 

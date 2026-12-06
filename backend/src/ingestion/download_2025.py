@@ -278,6 +278,13 @@ VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
 ON CONFLICT (id, updated_ms) DO NOTHING
 """
 
+# JSON original (GeoJSON) de cada evento: permite extraer coordenadas con operadores JSONB en SQL (rúbrica del cuadro de mando)
+SQL_RAW = """
+INSERT INTO eventos_raw (id, updated_ms, fuente, payload)
+VALUES ($1,$2,$3,$4::jsonb)
+ON CONFLICT (id, updated_ms) DO NOTHING
+"""
+
 SQL_CUARENTENA = """
 INSERT INTO eventos_cuarentena (id, updated_ms, motivo, detalle, source, payload_raw)
 VALUES ($1,$2,$3,$4,$5,$6::jsonb)
@@ -352,6 +359,7 @@ async def procesar_lote(
                 ev["id"], ev["updated"], SOURCE, MODE, mag, ev["magType"], place,
                 float(ev["lon"]), float(ev["lat"]), depth,
             )
+            await conn.execute(SQL_RAW, ev["id"], ev["updated"], SOURCE, json.dumps(feature, ensure_ascii=False))
 
 
 async def fase_carga(archivos: list[Path]) -> None:

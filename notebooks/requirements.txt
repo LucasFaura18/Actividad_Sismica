@@ -1,11 +1,8 @@
 # Dependencias del cuaderno notebooks/cuadro_mando.ipynb (Jupyter / VS Code)
-plotly>=5.24
 pandas>=2.2
 numpy>=1.26
 sqlalchemy>=2.0
 psycopg2-binary>=2.9
-ipywidgets>=8
 python-dotenv>=1.0
 nbformat>=5
 jupyterlab>=4
-anywidget>=0.9   # necesario para el clic en el ranking (FigureWidget de plotly >= 6)
