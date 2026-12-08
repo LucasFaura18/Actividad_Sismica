@@ -68,7 +68,7 @@ Plantilla web (dashboard/index.html) + datos incrustados ──► cuadro de man
 | 7–8. Evidencias y conclusiones | ¿Qué cifras sostienen las conclusiones? |
 
 ## Cómo leerlo (patrón en Z)
-1. **Arriba:** 4 KPIs, cada uno comparado con una referencia (media de 2025 o un umbral crítico).
+1. **Arriba:** 4 KPIs, cada uno comparado con una referencia (media mensual de 2025 o un umbral crítico).
 2. **Centro:** mapa interactivo (dónde) y línea temporal (cuándo).
 3. **Abajo:** países/zonas con más sismos y distribución de magnitud y profundidad.
 
@@ -392,7 +392,7 @@ Mezclarlos sin filtrar inflaría los recuentos con sismos pequeños recientes. L
 | Ranking de países / zonas | recuento por país (sin el mar) y por celda de 8°×8° (con el mar) |
 | Lista de mayores terremotos | los 10 de mayor magnitud |
 | Histograma | nº de eventos por tramo de profundidad o de magnitud |
-| KPIs | valores del periodo comparados con 2025 o con un umbral |
+| KPIs | valores del periodo; el último mes completo frente a la media mensual de 2025, o un umbral |
 """),
     code(r"""
 # Punto de partida: los eventos que muestra el dashboard por defecto
@@ -438,24 +438,34 @@ print(f"Profundidad: el tramo más frecuente es {hist_prof.idxmax():.0f}–{hist
 print(f"Magnitud: el tramo más frecuente es M {hist_mag.idxmax():.1f}–{hist_mag.idxmax() + 0.5:.1f} ({hist_mag.max():,} eventos)")
 """),
     code(r"""
-# KPIs: cada valor lleva SU referencia (la media de 2025 o un umbral); sin referencia un número no se puede interpretar
-dias = d["event_time"].dt.date.nunique()          # días con datos (el hueco entre histórico y live no cuenta)
-ritmo = 1 / 365                                   # un día de 2025 = 1/365 del año
+# KPIs: cada valor lleva SU referencia; sin referencia un número no se puede interpretar.
+# Comparar todo el periodo (casi todo 2025) con la media de 2025 daría siempre 0 %, así que
+# se compara el ÚLTIMO MES COMPLETO con la media mensual de 2025.
+con_mag = d[d["mag"].notna()]
+dias_por_mes = con_mag.groupby(con_mag["event_time"].dt.strftime("%Y-%m"))["event_time"].agg(lambda t: t.dt.day.nunique())
+completos = [m for m, n in dias_por_mes.items() if n == pd.Period(m).days_in_month]    # meses con datos todos sus días
+MES_REF = max(completos)
+del_mes = con_mag[con_mag["event_time"].dt.strftime("%Y-%m") == MES_REF]
 
-esperados = len(BASE_2025) * ritmo * dias         # eventos que tocarían según 2025 en esos días
+media_mensual = len(BASE_2025) / 12
 n_m6 = int((d["mag"] >= 6).sum())
-esperados_m6 = int((BASE_2025["mag"] >= 6).sum()) * ritmo * dias
+mes_m6 = int((del_mes["mag"] >= 6).sum())
+media_m6 = int((BASE_2025["mag"] >= 6).sum()) / 12
 mayor = d.loc[d["mag"].idxmax()]
+prof_ref = BASE_2025["depth_km"].median()
 
 kpis = pd.DataFrame([
-    ("Eventos en el periodo", f"{len(d):,}", f"{esperados:,.0f} esperados según 2025", f"{len(d) / esperados - 1:+.1%}"),
+    ("Eventos en el periodo", f"{len(d):,}", f"{MES_REF}: {len(del_mes):,} · media mensual 2025: {media_mensual:,.0f}",
+     f"{len(del_mes) / media_mensual - 1:+.1%}"),
     ("Magnitud máxima", f"M {mayor['mag']:.1f}", f"umbral crítico M {UMBRAL_CRITICO:.1f}",
      "alcanza el umbral" if mayor["mag"] >= UMBRAL_CRITICO else "por debajo"),
-    ("Eventos M >= 6.0", f"{n_m6:,}", f"{esperados_m6:,.0f} esperados según 2025", f"{n_m6 / esperados_m6 - 1:+.1%}"),
-    ("Profundidad mediana", f"{d['depth_km'].median():.1f} km", f"mediana 2025: {BASE_2025['depth_km'].median():.1f} km",
-     f"{d['depth_km'].median() - BASE_2025['depth_km'].median():+.1f} km"),
+    ("Eventos M >= 6.0", f"{n_m6:,}", f"{MES_REF}: {mes_m6} · media mensual 2025: {media_m6:.1f}",
+     f"{mes_m6 / media_m6 - 1:+.1%}"),
+    ("Profundidad mediana", f"{d['depth_km'].median():.1f} km",
+     f"{MES_REF}: {del_mes['depth_km'].median():.1f} km · mediana 2025: {prof_ref:.1f} km",
+     f"{del_mes['depth_km'].median() - prof_ref:+.1f} km"),
 ], columns=["KPI", "valor", "referencia", "diferencia"])
-print(f"Días con datos: {dias}")
+print(f"Último mes completo con datos: {MES_REF}")
 print(kpis.to_string(index=False))
 """),
     md(r"""

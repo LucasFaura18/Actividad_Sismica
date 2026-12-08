@@ -132,7 +132,7 @@
     <ul>
       <li>Si el epicentro no cae en ningún país (mar) se etiqueta <b>«Sin país asignado»</b>: nunca se asigna el país más cercano ni se descarta.</li>
       <li>Los eventos sin magnitud se muestran como ND; nunca se rellenan con 0.</li>
-      <li>Los KPIs se comparan con el ritmo medio de 2025 (eventos/365) para los mismos filtros y los días con datos; la comparación usa solo M ≥ 4.0 por ser el corte del histórico.</li>
+      <li>Con el periodo completo, los KPIs comparan el último mes con datos todos sus días con la media mensual de 2025. Al acotar fechas, comparan el periodo con el ritmo medio de 2025 (eventos/365) en los días con datos. En ambos casos con los mismos filtros; la comparación usa solo M ≥ 4.0 por ser el corte del histórico.</li>
       <li>La profundidad se resume con la <b>mediana</b>: la distribución es muy asimétrica y la media la distorsiona.</li>
     </ul>
     <h4>Límites</h4>
@@ -174,6 +174,9 @@ let GRAN = "dia";  // granularidad de la línea temporal: dia | sem | mes
 let TAB = "pais";  // pestaña del ranking: pais | zona
 let CELDA = null;  // celda geográfica (8°×8°) seleccionada en el ranking de zonas
 let ZLAB = new Map();   // celda -> región más frecuente según `place`
+let MES_REF = null;   // último mes con datos TODOS sus días ("AAAA-MM")
+const MESES = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
+const mesTxt = m => MESES[+m.slice(5) - 1] + " " + m.slice(0, 4);
 let COBERT = [];   // intervalos [ini, fin) en ms con datos de cada fuente (fuera de ellos no hay medición)
 const PASO_CELDA = 8;
 const celdaDe = (lat, lon) => Math.floor((lat + 90) / PASO_CELDA) + "," + Math.floor((lon + 180) / PASO_CELDA);
@@ -213,6 +216,14 @@ async function iniciar() {
   frec.forEach((m, c) => ZLAB.set(c, [...m.entries()].sort((a, b) => b[1] - a[1])[0][0]));
   // cobertura temporal de cada fuente (para no dibujar ceros donde no hay datos)
   COBERT = D.fuentes.map(n => { const fs = R.filter(r => r.fuente === n); return fs.length ? [Date.parse(fs[0].dia), Date.parse(fs[fs.length - 1].dia) + 864e5] : null; }).filter(Boolean);
+
+  // último mes completo: es el que se compara con la media mensual cuando se mira el periodo entero
+  const diasMes = new Map();
+  for (const r of R) if (r.mag !== null && r.mag >= 4) {
+    const m = r.dia.slice(0, 7); (diasMes.get(m) || diasMes.set(m, new Set()).get(m)).add(r.dia);
+  }
+  MES_REF = [...diasMes].filter(([m, s]) => s.size === new Date(Date.UTC(+m.slice(0, 4), +m.slice(5), 0)).getUTCDate())
+    .map(([m]) => m).sort().pop() || null;
 
   const conteo = {}; R.forEach(r => conteo[r.pais] = (conteo[r.pais] || 0) + 1);
   const zonas = Object.keys(conteo).filter(p => p !== SIN_PAIS).sort((a, b) => conteo[b] - conteo[a]);
@@ -277,12 +288,15 @@ const magTxt = r => r ? r.mag.toFixed(1) : "ND";
 const profTxt = r => r && r.prof !== null ? r.prof.toFixed(1) : "ND";
 
 // ---------- KPIs ----------
-function delta(actual, esperado, unidad = "") {
+// `mes`: si se compara un mes concreto con la media mensual, en vez del periodo filtrado con lo esperado
+function delta(actual, esperado, mes = null) {
   if (!esperado || isNaN(esperado)) return ["sin referencia en 2025 con estos filtros", COL.gris];
   const pct = (actual - esperado) / esperado * 100;
-  if (Math.abs(pct) < 1) return [`● en la media 2025 (${esp(esperado)}${unidad})`, COL.neu];
-  const color = pct > 10 ? COL.sup : pct < -10 ? COL.pro : COL.neu;
-  return [`${pct > 0 ? "▲" : "▼"} ${pct > 0 ? "+" : ""}${num(pct)}% vs. media 2025 (${esp(esperado)}${unidad} esperados)`, color];
+  const color = Math.abs(pct) <= 10 ? COL.neu : pct > 0 ? COL.sup : COL.pro;
+  const signo = Math.abs(pct) < 1 ? "● 0%" : `${pct > 0 ? "▲ +" : "▼ "}${num(pct)}%`;
+  if (mes) return [`${signo} en ${mesTxt(mes)}<small>${num(actual)} vs. media mensual 2025 (${esp(esperado)})</small>`, color];
+  if (Math.abs(pct) < 1) return [`● en la media 2025 (${esp(esperado)})`, COL.neu];
+  return [`${signo} vs. media 2025 (${esp(esperado)} esperados)`, color];
 }
 const media = a => a.length ? a.reduce((s, v) => s + v, 0) / a.length : NaN;
 
@@ -301,10 +315,15 @@ function diasCubiertos(f) {
 function kpis(d, f) {
   const ref = BASE.filter(r => cumpleMag(r, f) && cumpleZona(r, f) && cumpleCelda(r, f) && cumpleClase(r, f));
   const dias = diasCubiertos(f);
-  const tasa = ref.length / DIAS_2025;
   const d4 = d.filter(r => r.mag !== null && r.mag >= 4);
-  let [tN, cN] = delta(d4.length, tasa * dias);
-  const nota = d4.length !== d.length ? `<small>comparación con los ${num(d4.length)} eventos M ≥ 4.0</small>` : "";
+  // Con todo 2025 dentro del periodo, comparar el total sería comparar 2025 consigo mismo:
+  // en ese caso se compara el último mes completo con la media mensual.
+  const mes = MES_REF && f.desde <= "2025-01-01" && f.hasta >= "2025-12-31"
+    && f.desde <= MES_REF + "-01" && f.hasta >= MES_REF + "-28" ? MES_REF : null;
+  const act = mes ? d4.filter(r => r.dia.startsWith(mes)) : d4;      // lo que se compara
+  const esperado = n => mes ? n / 12 : n / DIAS_2025 * dias;
+  let [tN, cN] = delta(act.length, esperado(ref.length), mes);
+  const nota = !mes && d4.length !== d.length ? `<small>comparación con los ${num(d4.length)} eventos M ≥ 4.0</small>` : "";
 
   const m = mayor(d);
   let vMag = "ND", tMag = "sin magnitudes en el filtro", cMag = COL.gris;
@@ -315,18 +334,19 @@ function kpis(d, f) {
     tMag = `${alcanza ? "alcanza" : "por debajo del"} umbral crítico M${UMBRAL.toFixed(1)}<small>${m.lugar} · ${m.dia}</small>`;
   }
   const m6 = d.filter(r => r.mag !== null && r.mag >= 6).length;
-  const esp6 = ref.filter(r => r.mag !== null && r.mag >= 6).length / DIAS_2025 * dias;
-  const [t6, c6] = delta(m6, esp6);
+  const esp6 = esperado(ref.filter(r => r.mag !== null && r.mag >= 6).length);
+  const [t6, c6] = delta(act.filter(r => r.mag >= 6).length, esp6, mes);
 
   // Mediana (no media): la distribución es muy asimétrica (pocos focos profundos arrastran la media)
   const pm = mediana(d.filter(r => r.prof !== null).map(r => r.prof));
-  const pc = mediana(d4.filter(r => r.prof !== null).map(r => r.prof));
+  const pc = mediana(act.filter(r => r.prof !== null).map(r => r.prof));
   const pr = mediana(ref.filter(r => r.prof !== null).map(r => r.prof));
   let vP = "ND", tP = "sin profundidades en el filtro";
   if (!isNaN(pm)) {
     vP = num(pm, 1) + " km";
     const dif = pc - pr;
     tP = isNaN(dif) ? "sin referencia en 2025"
+      : mes ? `${Math.abs(dif) < 0.5 ? "●" : dif > 0 ? "▲ +" : "▼ "}${num(dif, 1)} km en ${mesTxt(mes)}<small>${num(pc, 1)} km vs. mediana 2025 (${num(pr, 1)} km)</small>`
       : Math.abs(dif) < 0.5 ? `● en la mediana 2025 (${num(pr, 1)} km)`
       : `${dif > 0 ? "▲" : "▼"} ${dif > 0 ? "+" : ""}${num(dif, 1)} km vs. mediana 2025 (${num(pr, 1)} km${d4.length !== d.length ? ", ambas M ≥ 4.0" : ""})`;
   }
