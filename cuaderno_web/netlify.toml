@@ -1,0 +1,3 @@
+# Sitio de Netlify con el cuaderno ya ejecutado (HTML estático, sin compilación)
+[build]
+  publish = "."

@@ -501,7 +501,7 @@ assert MARCA in html, "La plantilla cambió: no se encuentra el script principal
 html = html.replace(MARCA, incrustado + MARCA, 1)
 destino = Path("cuadro_mando_instantanea.html")
 destino.write_text(html, encoding="utf-8")
-print(f"Instantánea guardada en {destino.resolve()} ({destino.stat().st_size / 1024:.0f} KB) · {len(e):,} eventos incrustados")
+print(f"Instantánea guardada en {destino.name} ({destino.stat().st_size / 1024:.0f} KB) · {len(e):,} eventos incrustados")
 
 import uuid
 from IPython.display import display
@@ -509,7 +509,11 @@ from IPython.display import display
 # El HTML se carga en el iframe desde una URL blob: (un srcdoc rompe MapLibre: el mapa y los puntos no cargan).
 # Se envía como HTML crudo (raw=True) para que IPython no avise de «usar IFrame», que no admite contenido incrustado.
 marco = "cm_" + uuid.uuid4().hex[:8]
-contenido_js = json.dumps(html).replace("</", "<" + chr(92) + "/")   # evita cerrar el <script> antes de tiempo
+# MapLibre, dentro de un blob:, lee la dirección de la página que lo contiene; si el HTML exportado se abre con doble clic
+# (file://) el navegador lo bloquea y el mapa no carga. Se le da una dirección vacía para que no tenga que leerla.
+arreglo = "<script>if(location.protocol==='blob:'){window.parent={location:{href:''}};}</script>"
+assert "<head>" in html, "La plantilla cambió: no se encuentra <head>"
+contenido_js = json.dumps(html.replace("<head>", "<head>" + arreglo, 1)).replace("</", "<" + chr(92) + "/")   # evita cerrar el <script> antes de tiempo
 display({"text/html": (
     f'<iframe id="{marco}" style="width:100%;height:860px;border:1px solid #e2e8f0;border-radius:6px" title="Cuadro de mando"></iframe>'
     f'<script>(function(){{var h={contenido_js};document.getElementById("{marco}").src=URL.createObjectURL(new Blob([h],{{type:"text/html"}}));}})();</script>'
