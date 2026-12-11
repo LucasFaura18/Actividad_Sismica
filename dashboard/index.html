@@ -109,7 +109,7 @@
 
   <div class="contenido" id="panel">
     <div class="col izq">
-      <section class="panel"><div class="graf"><div id="mapa"></div></div><p class="frase"><span id="t-mapa"></span> · color = profundidad del foco · tamaño = magnitud</p><p class="frase" id="frase"></p></section>
+      <section class="panel"><div class="graf"><div id="mapa"></div></div><p class="frase"><span id="t-mapa"></span> · color = profundidad del foco · tamaño = magnitud</p></section>
       <section class="panel"><h2><span id="t-linea">Cuándo</span><span class="tabs" id="gran"><button data-g="dia" class="on">Día</button><button data-g="sem">Semana</button><button data-g="mes">Mes</button></span><small id="linea-sub"></small></h2><div class="graf"><div id="linea"></div></div></section>
     </div>
     <div class="col der">
@@ -562,12 +562,7 @@ function pintarFiltros(f) {
     `<label class="chk"><input type="checkbox" class="ch-${["sup", "int", "pro"][c]}" data-c="${c}"${CLS.has(c) ? " checked" : ""}>${t}<small>${num(sinCl.filter(r => r.clase === c).length)}</small></label>`).join("");
 }
 function frase(d, f) {
-  const mar = d.filter(r => r.pais === SIN_PAIS).length, conP = d.filter(r => r.prof !== null);
-  const sup = conP.filter(r => r.clase === 0).length, m = mayor(d);
-  const rango = f.mmax >= 10 ? `M ≥ ${f.mmin}` : `M ${f.mmin}–${f.mmax}`;
-  $("frase").textContent = `Entre ${f.desde} y ${f.hasta} hay ${num(d.length)} eventos (${rango}): el ${num(mar / d.length * 100)} % ocurre en el mar`
-    + (conP.length ? ` y el ${num(sup / conP.length * 100)} % son superficiales (<70 km)` : "")
-    + (m ? `. El mayor fue M ${m.mag.toFixed(1)} en ${m.lugar} (${m.dia}).` : ".");
+  const mar = d.filter(r => r.pais === SIN_PAIS).length;
   $("t-mapa").textContent = `El ${num(mar / d.length * 100)} % ocurre en el mar`;
 }
 
