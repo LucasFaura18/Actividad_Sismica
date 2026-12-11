@@ -75,7 +75,7 @@ Plantilla web (dashboard/index.html) + datos incrustados ──► cuadro de man
 Todos los filtros (periodo, magnitud, país/zona) actualizan **todo** el cuadro de mando.
 
 ## Decisiones de diseño
-- **Color con significado:** rojo = superficial (<70 km, más dañino), ámbar = intermedia, azul = profunda;
+- **Color con significado:** gama de azules según la profundidad: azul marino = superficial (<70 km, más dañino), azul medio = intermedia, azul claro = profunda;
   gris pizarra = valores neutros; gris claro = «Sin país asignado».
 - **Sin gráficos 3D ni sectores.** Barras y ejes de conteo siempre desde 0.
 - **«Sin país asignado» nunca se elimina:** es sismicidad real en el mar, no un error de datos.

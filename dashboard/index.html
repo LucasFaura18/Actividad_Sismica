@@ -7,11 +7,11 @@
 <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css">
 <script src="https://cdn.plot.ly/plotly-3.0.1.min.js" charset="utf-8"></script>
 <style>
-  :root{--sup:#d7301f;--int:#f0a030;--pro:#2b6cb0;--neu:#4a5568;--gris:#a0aec0;--txt:#1a202c;--sub:#718096;--linea:#e2e8f0}
+  :root{--sup:#08306b;--int:#2b7bba;--pro:#8ecae6;--neu:#4a5568;--gris:#a0aec0;--txt:#1a202c;--sub:#718096;--linea:#e2e8f0}
   *{box-sizing:border-box}
   html,body{height:100%;margin:0;overflow:hidden}
   body{font:13px/1.35 system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;color:var(--txt);background:#fff}
-  .app{height:100vh;min-height:600px;display:grid;grid-template-rows:auto auto auto minmax(0,1fr);gap:6px;padding:8px 16px 10px}
+  .app{height:100vh;min-height:600px;display:grid;grid-template-rows:auto auto minmax(0,1fr);gap:6px;padding:8px 16px 10px}
 
   /* barra superior: marca + filtros */
   .top{display:flex;flex-wrap:wrap;align-items:flex-end;gap:6px 12px;border-bottom:1px solid var(--linea);padding-bottom:8px}
@@ -36,8 +36,7 @@
   .kpi .c{font-size:11.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .kpi .c small{display:block;color:var(--sub);overflow:hidden;text-overflow:ellipsis}
 
-  .frase{margin:0;font-size:12.5px;color:var(--neu);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  .frase b{color:var(--txt)}
+  .frase{margin:6px 0 0;font-size:12px;line-height:1.4;color:var(--neu)}
   .grp{display:flex;flex-direction:column;gap:2px}
   .grp .lb{font-size:10px;font-weight:600;color:var(--sub);text-transform:uppercase;letter-spacing:.05em}
   .grp .tabs{margin:0}
@@ -107,12 +106,11 @@
   </div>
 
   <div class="kpis" id="kpis"></div>
-  <p class="frase" id="frase"></p>
 
   <div class="contenido" id="panel">
     <div class="col izq">
-      <section class="panel"><h2><span id="t-mapa">¿Dónde ocurren?</span><small>color = profundidad del foco · tamaño = magnitud</small></h2><div class="graf"><div id="mapa"></div></div></section>
-      <section class="panel"><h2><span id="t-linea">¿Cuándo?</span><span class="tabs" id="gran"><button data-g="dia" class="on">Día</button><button data-g="sem">Semana</button><button data-g="mes">Mes</button></span><small id="linea-sub"></small></h2><div class="graf"><div id="linea"></div></div></section>
+      <section class="panel"><div class="graf"><div id="mapa"></div></div><p class="frase"><span id="t-mapa"></span> · color = profundidad del foco · tamaño = magnitud</p><p class="frase" id="frase"></p></section>
+      <section class="panel"><h2><span id="t-linea">Cuándo</span><span class="tabs" id="gran"><button data-g="dia" class="on">Día</button><button data-g="sem">Semana</button><button data-g="mes">Mes</button></span><small id="linea-sub"></small></h2><div class="graf"><div id="linea"></div></div></section>
     </div>
     <div class="col der">
       <section class="panel"><h2><span class="tabs" id="tabs-rank"><button data-t="pais" class="on">Países</button><button data-t="zona">Zonas</button></span><small id="pais-sub"></small></h2><div class="graf"><div id="pais"></div></div></section>
@@ -149,7 +147,7 @@
 
 <script>
 "use strict";
-const COL = {sup:"#d7301f", int:"#f0a030", pro:"#2b6cb0", neu:"#4a5568", gris:"#a0aec0"};
+const COL = {sup:"#08306b", int:"#2b7bba", pro:"#8ecae6", neu:"#4a5568", gris:"#a0aec0"};
 const CLASES = ["Superficial (<70 km)", "Intermedia (70–300 km)", "Profunda (>300 km)", "ND"];
 const COL_CLASE = [COL.sup, COL.int, COL.pro, COL.gris];
 const SIN_PAIS = "Sin país asignado";
@@ -422,9 +420,9 @@ function graficoLinea(d) {
     if (g7.length) { const m7 = mayor(g7); x7.push(x[x.length - 1]); y7.push(y[y.length - 1]); cd7.push([magTxt(m7), m7.lugar, fechaTxt(m7.t)]); }
   }
   const unidad = {dia: "día", sem: "semana", mes: "mes"}[GRAN];
-  $("linea-sub").textContent = `Eventos por ${unidad} · ámbar = M ≥ 5 · ◆ = M ≥ 7`;
+  $("linea-sub").textContent = `Eventos por ${unidad} · azul medio = M ≥ 5 · ◆ = M ≥ 7`;
   const vals = y.filter(v => v !== null), mediaY = media(vals), pico = y.indexOf(Math.max(...vals));
-  $("t-linea").textContent = `¿Cuándo? Pico ${GRAN === "mes" ? "en " + x[pico].slice(0, 7) : GRAN === "sem" ? "la semana del " + x[pico] : "el " + x[pico]}`;
+  $("t-linea").textContent = `Pico ${GRAN === "mes" ? "en " + x[pico].slice(0, 7) : GRAN === "sem" ? "la semana del " + x[pico] : "el " + x[pico]}`;
   const trazas = [
     {type: "scatter", mode: GRAN === "dia" ? "lines" : "lines+markers", x, y, customdata: cd, connectgaps: false,
      line: {color: COL.neu, width: 2}, marker: {size: 5},
@@ -518,7 +516,7 @@ function pintarLista(d) {
   TOP = d.filter(r => r.mag !== null).sort((a, b) => b.mag - a.mag || a.t - b.t).slice(0, 10);
   $("lista").innerHTML = TOP.length ? TOP.map((r, i) =>
     `<button class="it${r === SEL ? " sel" : ""}" data-i="${i}" title="Ver en el mapa">
-       <span class="mg" style="background:${COL_CLASE[r.clase]};color:${r.clase === 1 ? "#1a202c" : "#fff"}">${r.mag.toFixed(1)}</span>
+       <span class="mg" style="background:${COL_CLASE[r.clase]};color:${r.clase === 2 ? "#1a202c" : "#fff"}">${r.mag.toFixed(1)}</span>
        <span class="tx"><b>${esc(r.lugar)}</b><small>${r.dia} · ${profTxt(r)} km · ${r.pais === SIN_PAIS ? "en el mar" : esc(r.pais)}</small></span></button>`).join("")
     : '<div class="vacio">Sin magnitudes disponibles</div>';
 }
@@ -567,10 +565,10 @@ function frase(d, f) {
   const mar = d.filter(r => r.pais === SIN_PAIS).length, conP = d.filter(r => r.prof !== null);
   const sup = conP.filter(r => r.clase === 0).length, m = mayor(d);
   const rango = f.mmax >= 10 ? `M ≥ ${f.mmin}` : `M ${f.mmin}–${f.mmax}`;
-  $("frase").innerHTML = `Entre <b>${f.desde}</b> y <b>${f.hasta}</b> hay <b>${num(d.length)}</b> eventos (${rango}): el <b>${num(mar / d.length * 100)} %</b> ocurre en el mar`
-    + (conP.length ? ` y el <b>${num(sup / conP.length * 100)} %</b> son superficiales (<70 km)` : "")
-    + (m ? `. El mayor fue <b>M ${m.mag.toFixed(1)}</b> en ${esc(m.lugar)} (${m.dia}).` : ".");
-  $("t-mapa").textContent = `¿Dónde? El ${num(mar / d.length * 100)} % ocurre en el mar`;
+  $("frase").textContent = `Entre ${f.desde} y ${f.hasta} hay ${num(d.length)} eventos (${rango}): el ${num(mar / d.length * 100)} % ocurre en el mar`
+    + (conP.length ? ` y el ${num(sup / conP.length * 100)} % son superficiales (<70 km)` : "")
+    + (m ? `. El mayor fue M ${m.mag.toFixed(1)} en ${m.lugar} (${m.dia}).` : ".");
+  $("t-mapa").textContent = `El ${num(mar / d.length * 100)} % ocurre en el mar`;
 }
 
 function pintar() {
