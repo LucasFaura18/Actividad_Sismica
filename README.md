@@ -137,7 +137,8 @@ Cada sitio de Netlify está enlazado a este repositorio y se publica tal cual, s
 
 ### 1. Requisitos Previos
 - Docker Engine y Docker Compose v2.
-- Puertos libres en `127.0.0.1`: `8000` (API), `5432` (PostgreSQL) y `9092` (Kafka).
+- Puertos libres en `127.0.0.1`: `8000` (API), `5433` (PostgreSQL) y `9092` (Kafka).
+  PostgreSQL escucha en el `5432` dentro de Docker y se publica en el `5433` del equipo para no chocar con una instalación local de Postgres que ya use el `5432`. Si tu `5432` está libre y lo prefieres, cambia el mapeo en `compose.yaml`.
 
 ### 2. Configuración y Arranque
 ```bash
@@ -183,8 +184,12 @@ Los `.geojson` descargados quedan en `datos/historico/` y están ignorados por g
 cd recursos/observatorio-sismico/frontend
 npm install
 npm start
-# Abrir en el navegador: http://localhost:4200  (en local NO hace falta ngrok: usa http://127.0.0.1:8000)
+# Abrir en el navegador: http://localhost:4200
 ```
+> **Ojo con `config.json`.** El archivo `recursos/observatorio-sismico/frontend/public/config.json` está configurado para la versión publicada en Netlify,
+> así que su `apiUrl` apunta al túnel de ngrok del autor (`https://activate-manmade-afloat.ngrok-free.dev`), que solo responde si ese equipo y su túnel están encendidos.
+> Para probar el panel **en local con tu propio Docker** (sin ngrok), cambia `apiUrl` a `http://127.0.0.1:8000` y recarga la página.
+> Para **publicar tu propia versión**, pon en `apiUrl` la URL HTTPS de tu túnel (ver «Demostración en vivo») y haz commit y push.
 
 ### Si algo falla
 | Síntoma | Causa y solución |
