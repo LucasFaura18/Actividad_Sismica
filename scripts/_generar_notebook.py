@@ -476,7 +476,7 @@ se publica en Netlify) y le incrusta los datos de este cuaderno. El resultado se
 (se abre en cualquier navegador sin servidor). Es **idéntico** a la web: mismos filtros, KPIs, pestañas y tooltips.
 
 **Qué se puede hacer en él**
-- **Filtros** (periodo, magnitud con presets, clase de profundidad y país o zona): actualizan **todo** a la vez, incluidos KPIs y frase resumen.
+- **Filtros** (periodo, magnitud con presets, clase de profundidad y país o zona): actualizan **todo** a la vez, incluidos los KPIs.
 - **Clic en una barra** del ranking: filtra todo por ese país o por esa zona de 8°×8° (la pestaña *Zonas* incluye el mar). Otro clic lo quita.
 - **Clic en un terremoto** de la lista: se marca y etiqueta en el mapa.
 - **Línea temporal** por día, semana o mes, con M ≥ 5 y M ≥ 7 destacados; **histograma** de profundidad o de magnitud; botón ⓘ con fuentes y límites.
