@@ -163,13 +163,36 @@ curl http://127.0.0.1:8000/api/eventos
 curl http://127.0.0.1:8000/api/estadisticas
 ```
 
-### 4. Lanzar el Panel Angular en Local (Desarrollo)
+### 4. Cargar el histórico de 2025 (solo la primera vez)
+Una base de datos recién creada **no trae el histórico**: sin él, el panel solo muestra los últimos días y la comparación con 2025 sale a 0.
+El cargador descarga de USGS los 12 meses (≈ 18.300 eventos M ≥ 4), los enriquece con el país y los guarda con `mode = 'historico_2025'`.
+Es idempotente: se puede repetir sin duplicar datos. Los servicios deben estar levantados.
+
+```powershell
+# PowerShell, desde la raíz del proyecto
+docker compose run --rm --no-deps -v "${PWD}/datos/historico:/app/datos/historico" consumidor python -m src.ingestion.download_2025
+```
+```bash
+# Comprobar: debe haber ≈ 18.302 eventos en modo historico_2025
+docker compose exec postgres psql -U observatorio -d observatorio -c "select mode, count(*) from eventos_actuales group by 1"
+```
+Los `.geojson` descargados quedan en `datos/historico/` y están ignorados por git.
+
+### 5. Lanzar el Panel Angular en Local (Desarrollo)
 ```bash
 cd recursos/observatorio-sismico/frontend
 npm install
 npm start
-# Abrir en el navegador: http://localhost:4200
+# Abrir en el navegador: http://localhost:4200  (en local NO hace falta ngrok: usa http://127.0.0.1:8000)
 ```
+
+### Si algo falla
+| Síntoma | Causa y solución |
+|---|---|
+| `password authentication failed for user "observatorio"` en el log de la API | La contraseña de Postgres se fija al **crear el volumen**. Si cambias o pierdes el `.env` después, ya no coincide. Vuelve a usar el `.env` original. Si borraste los contenedores y los recreas con `docker compose up --build -d` usando los valores por defecto del `compose.yaml`, también se resuelve cuando el fallo venía de contenedores antiguos con otra contraseña guardada. Para empezar de cero (⚠️ borra los datos): `docker compose down -v`. |
+| Contenedores `unhealthy` | Mira `docker compose logs api` (o `consumidor`, `productor`). |
+| El panel no muestra 2025 | Falta cargar el histórico (paso 4). |
+| `npm` falla o el puerto 4200 está ocupado | Cierra otras instancias de `npm start`. |
 
 ---
 
@@ -190,11 +213,38 @@ npm start
 
 ## 🎮 Demostración en Vivo para la Defensa
 
-### 1. Activar el Túnel HTTPS
-```bash
-ngrok http 8000
+### Orden para dejarlo todo funcionando
+1. Docker abierto y `docker compose up --build -d` con los 5 servicios `healthy`.
+2. Histórico de 2025 cargado (paso 4 de la puesta en marcha).
+3. Túnel ngrok abierto (siguiente apartado).
+4. Panel de Netlify publicado con la URL del túnel en `config.json`.
+
+El ordenador, Docker y el túnel deben seguir encendidos durante la defensa. Si se apagan, Netlify sigue sirviendo la web pero sin datos nuevos, y el panel muestra el aviso de que no puede actualizar.
+
+### 1. Activar el Túnel HTTPS (ngrok)
+
+**Primera vez:**
+```powershell
+winget install ngrok.ngrok                 # instalar ngrok (cerrar y abrir la terminal después)
+ngrok config add-authtoken TU_TOKEN        # token de https://dashboard.ngrok.com/get-started/your-authtoken
 ```
-Indica la URL generada en `recursos/observatorio-sismico/frontend/public/config.json` y compila con `npm run build`.
+> El token es secreto: nunca va a Git ni al frontend. Se guarda solo en `%LOCALAPPDATA%\ngrok\ngrok.yml`.
+>
+> Si ngrok dice `unknown version '3'`, el agente instalado es antiguo (winget instaló la 3.3.1). Actualízalo con un archivo de configuración vacío (`version: 2`): `ngrok update --config ruta\vacio.yml`.
+
+**Cada vez que lo uses**, con el dominio fijo gratuito de la cuenta (`https://activate-manmade-afloat.ngrok-free.dev`, se ve en https://dashboard.ngrok.com/domains):
+```bash
+ngrok http --url=activate-manmade-afloat.ngrok-free.dev 8000
+```
+Al ser un dominio fijo, **no hay que tocar nada más** al reiniciar el túnel. Comprobación:
+```bash
+curl -H "ngrok-skip-browser-warning: true" https://activate-manmade-afloat.ngrok-free.dev/api/salud
+# → {"status":"ok","servicio":"api","postgres":"ok", ...}
+```
+
+**Si usas otro dominio** (sin dominio fijo la URL cambia en cada ejecución): pon la URL HTTPS en
+`recursos/observatorio-sismico/frontend/public/config.json` (campo `apiUrl`, sin `/api` al final), haz commit y push.
+Netlify compila con `npm run build` y republica solo. Después recarga el panel con Ctrl + F5.
 
 ### 2. Ejecutar la Reproducción Histórica Acelerada
 Para demostrar actividad en vivo sin esperar eventos naturales:
